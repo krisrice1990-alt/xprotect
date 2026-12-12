@@ -1,0 +1,61 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to XProtect",
+        "description": "Enter your XProtect API Gateway address and a basic user. Create the basic user in the Management Client under Security > Basic users, and give its role access to your cameras. Windows/AD users are not supported.",
+        "data": {
+          "host": "Host / IP address",
+          "port": "Port",
+          "username": "Basic username",
+          "password": "Password",
+          "use_ssl": "Use HTTPS",
+          "verify_ssl": "Verify SSL certificate"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Reconnect to XProtect",
+        "description": "Your XProtect login stopped working. Check the basic user and password.",
+        "data": {
+          "host": "Host / IP address",
+          "port": "Port",
+          "username": "Basic username",
+          "password": "Password",
+          "use_ssl": "Use HTTPS",
+          "verify_ssl": "Verify SSL certificate"
+        }
+      },
+      "reconfigure": {
+        "title": "Change XProtect connection",
+        "data": {
+          "host": "Host / IP address",
+          "port": "Port",
+          "username": "Basic username",
+          "password": "Password",
+          "use_ssl": "Use HTTPS",
+          "verify_ssl": "Verify SSL certificate"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Cannot reach the XProtect server. Check the host, port and HTTPS setting.",
+      "invalid_auth": "Login rejected. Check the basic username and password.",
+      "no_gateway": "Connected, but the API Gateway did not answer. Install/enable the API Gateway (XProtect 2023 R3 or newer recommended) and check the user's permissions.",
+      "unknown": "Unexpected error. Enable debug logging and check the log."
+    },
+    "abort": {
+      "already_configured": "This XProtect system is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "XProtect Connect options",
+        "data": {
+          "scan_interval": "Camera list refresh (seconds)",
+          "motion_off_delay": "Motion off delay if no stop event (seconds)"
+        }
+      }
+    }
+  }
+}

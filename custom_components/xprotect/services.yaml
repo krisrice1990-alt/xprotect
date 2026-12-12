@@ -1,0 +1,16 @@
+goto_ptz_preset:
+  name: Go to PTZ preset
+  description: Move a PTZ camera to a preset defined in XProtect (needs XProtect 2024 R2 or newer).
+  fields:
+    camera_id:
+      name: Camera ID
+      description: The XProtect camera ID (shown in the camera device info / diagnostics).
+      required: true
+      selector:
+        text:
+    preset:
+      name: Preset
+      description: PTZ preset name as defined in XProtect, or its preset ID.
+      required: true
+      selector:
+        text:
