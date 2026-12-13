@@ -1,12 +1,14 @@
 {
-  "codeowners": ["@krisrice1990-alt"],
+  "domain": "xprotect",
+  "name": "XProtect Connect",
+  "codeowners": [
+    "@krisrice1990-alt"
+  ],
   "config_flow": true,
   "documentation": "https://github.com/krisrice1990-alt/xprotect-connect",
-  "domain": "xprotect",
   "integration_type": "hub",
   "iot_class": "local_push",
-  "name": "XProtect Connect",
+  "issue_tracker": "https://github.com/krisrice1990-alt/xprotect-connect/issues",
   "requirements": [],
-  "version": "0.1.0",
-  "issue_tracker": "https://github.com/krisrice1990-alt/xprotect-connect/issues"
+  "version": "0.1.0"
 }
