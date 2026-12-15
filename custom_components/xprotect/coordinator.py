@@ -11,22 +11,27 @@ from typing import Any, Callable
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
-from .api import XProtectClient, XProtectError
+from .api import XProtectAuthError, XProtectClient, XProtectError, XProtectGatewayError, async_websocket_handshake
 from .const import (
+    CONF_SYSTEM_ID,
     DOMAIN,
     EVENT_TYPE,
     WS_RECONNECT_MAX,
     WS_RECONNECT_MIN,
+    WS_STABLE_SECONDS,
 )
 from .protocol import (
     Camera,
+    EventDeduper,
+    ReconnectPolicy,
     StateTracker,
-    backoff_delay,
+    command_error,
     extract_events,
     scrub,
-    subscription_filters,
+    system_identity,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -48,20 +53,33 @@ class XProtectCoordinator(DataUpdateCoordinator[dict[str, Camera]]):
             _LOGGER,
             name=f"{DOMAIN} {entry.title}",
             update_interval=timedelta(seconds=scan_interval),
+            config_entry=entry,
         )
         self.entry = entry
         self.client = client
         self._session = session
         self.tracker = StateTracker(motion_off_delay=float(motion_off_delay))
         self.event_types: dict[str, dict[str, str]] = {}
+        self.system_id = (
+            entry.data.get(CONF_SYSTEM_ID)
+            or entry.unique_id
+            or system_identity(None, client.host)
+        )
         self.alarms_supported: bool | None = None
+        self.alarms_error: str | None = None
+        self.alarms_last_success: float | None = None
+        self.degraded: list[str] = []
         self.ws_connected = False
         self.last_error: str | None = None
         self.last_event_at: float | None = None
         self._ws_task: asyncio.Task | None = None
         self._session_id = ""
-        self._last_event_id = ""
+        self._deduper = EventDeduper()
         self._command_id = 0
+        self._ws_connected_at: float | None = None
+        self._reconnect = ReconnectPolicy(
+            WS_RECONNECT_MIN, WS_RECONNECT_MAX, WS_STABLE_SECONDS
+        )
         self._motion_timer: asyncio.TimerHandle | None = None
         self._listeners: list[Callable[[], None]] = []
 
@@ -83,28 +101,40 @@ class XProtectCoordinator(DataUpdateCoordinator[dict[str, Camera]]):
     async def _async_update_data(self) -> dict[str, Camera]:
         try:
             cameras = await self.client.async_cameras()
-            if not self.event_types:
-                self.event_types = await self.client.async_event_types()
-                kinds = {v["kind"] for v in self.event_types.values()}
-                _LOGGER.debug(
-                    "Discovered %d event types, kinds present: %s",
-                    len(self.event_types),
-                    sorted(kinds),
+            enabled = [cam for cam in cameras if cam.enabled]
+            if not enabled:
+                raise XProtectGatewayError(
+                    "no enabled cameras are visible to this user"
+                )
+            self.event_types = await self.client.async_event_types()
+            kinds = {v["kind"] for v in self.event_types.values()}
+            if not self.event_types or "motion_started" not in kinds:
+                raise XProtectGatewayError(
+                    "eventTypes did not include a Motion Started type"
                 )
             supported, counts = await self.client.async_alarm_counts()
             self.alarms_supported = supported
+            self.alarms_error = self.client.last_alarm_error
+            self.degraded = ["alarms_error"] if supported is None else []
             if supported:
                 self.tracker.set_alarm_counts(counts)
+                self.alarms_last_success = time.monotonic()
+        except XProtectAuthError as err:
+            self.last_error = scrub(str(err), self.client.secrets)
+            raise ConfigEntryAuthFailed(self.last_error) from err
         except XProtectError as err:
-            self.last_error = scrub(str(err), [self.client.host])
+            self.last_error = scrub(str(err), self.client.secrets)
             raise UpdateFailed(self.last_error) from err
         self.last_error = None
-        result = {cam.id: cam for cam in cameras}
+        result = {cam.id: cam for cam in enabled}
         _LOGGER.debug(
-            "Camera refresh: %d cameras, alarms_supported=%s",
+            "Camera refresh: %d enabled cameras, alarms_supported=%s",
             len(result),
             self.alarms_supported,
         )
+        # Publish before notifying so dynamic-entity listeners see the
+        # new camera/alarm state in this same poll, not the next one.
+        self.data = result
         self._notify()
         return result
 
@@ -132,75 +162,78 @@ class XProtectCoordinator(DataUpdateCoordinator[dict[str, Camera]]):
         return self._command_id
 
     async def _websocket_loop(self) -> None:
-        attempt = 0
         while True:
+            self._ws_connected_at = None
             try:
                 await self._websocket_once()
-                attempt = 0
             except asyncio.CancelledError:
                 raise
+            except XProtectAuthError as err:
+                self.ws_connected = False
+                self.last_error = scrub(str(err), self.client.secrets)
+                self._notify()
+                self.entry.async_start_reauth(self.hass)
+                return
             except Exception as err:  # reconnect on anything
-                attempt += 1
-                delay = backoff_delay(attempt, WS_RECONNECT_MIN, WS_RECONNECT_MAX)
                 self.last_error = scrub(
-                    f"websocket: {type(err).__name__}: {err}", [self.client.host]
+                    f"websocket: {type(err).__name__}: {err}", self.client.secrets
                 )
                 _LOGGER.debug(
-                    "Websocket dropped (%s); reconnect in %.0f s (attempt %d)",
+                    "Websocket dropped (%s); will reconnect",
                     type(err).__name__,
-                    delay,
-                    attempt,
                 )
-                await asyncio.sleep(delay)
             finally:
                 if self.ws_connected:
                     self.ws_connected = False
                     self._notify()
+            duration = (
+                time.monotonic() - self._ws_connected_at
+                if self._ws_connected_at is not None
+                else 0.0
+            )
+            delay = self._reconnect.delay_after_disconnect(duration)
+            _LOGGER.debug(
+                "Websocket reconnect in %.0f s (attempt %d)",
+                delay,
+                self._reconnect.attempt,
+            )
+            await asyncio.sleep(delay)
 
-    async def _websocket_once(self) -> None:
+    async def _websocket_once(self) -> float | None:
+        """One connection; returns monotonic time it became connected."""
         token = await self.client.async_token()
-        ssl = self.client.verify_ssl if self.client.use_ssl else False
+        connected_at: float | None = None
+        self._ws_connected_at = None
         async with self._session.ws_connect(
             self.client.ws_url,
             headers={"Authorization": f"Bearer {token}"},
-            ssl=ssl,
+            ssl=self.client.ssl_option,
             heartbeat=30,
         ) as ws:
-            # Authenticate command as well as header: samples use either,
-            # both together is accepted and covers header-stripping proxies.
-            await ws.send_json(
-                {
-                    "command": "authenticate",
-                    "commandId": self._next_command_id(),
-                    "token": token,
-                }
+            result = await async_websocket_handshake(
+                ws,
+                event_types=self.event_types,
+                session_id=self._session_id,
+                last_event_id=self._deduper.last_event_id,
+                command_id_start=self._command_id,
             )
-            await ws.send_json(
-                {
-                    "command": "startSession",
-                    "commandId": self._next_command_id(),
-                    "sessionId": self._session_id,
-                    "eventId": self._last_event_id,
-                }
-            )
-            await ws.send_json(
-                {
-                    "command": "addSubscription",
-                    "commandId": self._next_command_id(),
-                    "filters": subscription_filters(self.event_types),
-                }
-            )
-            await ws.send_json(
-                {"command": "getState", "commandId": self._next_command_id()}
-            )
+            self._session_id = result["session_id"]
+            self._command_id = result["command_id"]
+            # Truthful connected: only after session + subscription ACKs.
             self.ws_connected = True
+            connected_at = time.monotonic()
+            self._ws_connected_at = connected_at
             self.last_error = None
             _LOGGER.debug(
                 "Websocket connected (resume session=%s)",
                 "yes" if self._session_id else "no",
             )
             self._notify()
+            for payload in result["buffered"]:
+                self._handle_message(payload)
             async for msg in ws:
+                if msg.type.name in ("CLOSE", "CLOSED", "ERROR"):
+                    break
                 if msg.type.name not in ("TEXT", "BINARY"):
                     continue
                 try:
@@ -208,24 +241,25 @@ class XProtectCoordinator(DataUpdateCoordinator[dict[str, Camera]]):
                 except (TypeError, ValueError):
                     continue
                 self._handle_message(payload)
+        return connected_at
 
     def _handle_message(self, payload: Any) -> None:
         if isinstance(payload, dict):
             session_id = payload.get("sessionId")
             if session_id:
-                # Save for resume; a resumed session replays missed events.
                 self._session_id = str(session_id)
-            status = payload.get("status")
-            if isinstance(status, int) and status >= 400:
-                _LOGGER.debug("Websocket command error status=%s", status)
+            if "commandId" in payload or "status" in payload:
+                error = command_error(payload)
+                if error:
+                    raise XProtectGatewayError(error)
         events = extract_events(payload, self.event_types)
         if not events:
             return
         now = time.monotonic()
         changed = False
         for event in events:
-            if event.id:
-                self._last_event_id = event.id
+            if not self._deduper.accept(event):
+                continue
             self.last_event_at = now
             if self.tracker.apply(event, now):
                 changed = True
@@ -270,6 +304,7 @@ class XProtectCoordinator(DataUpdateCoordinator[dict[str, Camera]]):
             "camera_count": len(cameras),
             "cameras": [
                 {
+                    "camera_id": cam.id,
                     "name": cam.name,
                     "enabled": cam.enabled,
                     "model": cam.model,
@@ -286,7 +321,9 @@ class XProtectCoordinator(DataUpdateCoordinator[dict[str, Camera]]):
                 for cam in cameras.values()
             ],
             "alarms_supported": self.alarms_supported,
+            "alarms_error": scrub(self.alarms_error, self.client.secrets),
+            "degraded": list(self.degraded),
             "event_type_count": len(self.event_types),
             "websocket_connected": self.ws_connected,
-            "last_error": scrub(self.last_error, [self.client.host]),
+            "last_error": scrub(self.last_error, self.client.secrets),
         }

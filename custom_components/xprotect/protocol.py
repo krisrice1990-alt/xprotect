@@ -8,7 +8,7 @@ Documented shapes relied on (Milestone API Gateway docs + samples):
   Camera items carry id / name / displayName / enabled and a "links"
   or parent reference; field spelling varies by version, so parsing is
   deliberately tolerant.
-- Event and State WebSocket: commands authenticate / startSession /
+- Event and State WebSocket: commands startSession /
   addSubscription / getState; events arrive as CloudEvents objects,
   either singly or under an "events" list:
   {"specversion": "1.0", "type": "<event-type-guid>",
@@ -21,8 +21,11 @@ Documented shapes relied on (Milestone API Gateway docs + samples):
 
 from __future__ import annotations
 
+import ipaddress
 import re
+from collections import OrderedDict
 from dataclasses import dataclass, field
+from urllib.parse import quote, unquote
 from typing import Any
 
 # Event kinds we turn into entity state.
@@ -36,14 +39,101 @@ KIND_OTHER = "other"
 
 
 def scrub(text: str | None, secrets: list[str | None]) -> str | None:
-    """Remove secret/host substrings from text destined for logs/files."""
+    """Remove secret/host substrings and common encoded variants."""
     if text is None:
         return None
     out = text
+    variants: set[str] = set()
     for secret in secrets:
-        if secret:
-            out = out.replace(secret, "**REDACTED**")
+        if not secret:
+            continue
+        variants.update({secret, quote(secret, safe=""), unquote(secret)})
+        if ":" in secret and not secret.startswith("["):
+            variants.add(f"[{secret}]")
+    for variant in sorted(variants, key=len, reverse=True):
+        out = re.sub(re.escape(variant), "**REDACTED**", out, flags=re.IGNORECASE)
     return out
+
+
+def normalize_id(value: Any) -> str | None:
+    """Normalize GUID-like IDs for matching without changing display names."""
+    if value is None:
+        return None
+    text = str(value).strip().strip("{}").lower()
+    return text or None
+
+
+def canonical_host(value: Any) -> str:
+    """Validate and canonicalize a bare hostname/IP; reject URL-ish input."""
+    if not isinstance(value, str):
+        raise ValueError("host must be text")
+    host = value.strip()
+    if not host or any(ord(ch) <= 32 or ord(ch) == 127 for ch in host):
+        raise ValueError("host is empty or contains whitespace/control characters")
+    if any(ch in host for ch in "/\\?#@"):
+        raise ValueError("enter a bare host/IP, not a URL")
+    if host.startswith("[") or host.endswith("]"):
+        if not (host.startswith("[") and host.endswith("]")):
+            raise ValueError("malformed bracketed IPv6 host")
+        inner = host[1:-1]
+        try:
+            addr = ipaddress.IPv6Address(inner)
+            if addr.ipv4_mapped:
+                return addr.ipv4_mapped.compressed
+            return addr.compressed.lower()
+        except ValueError as err:
+            raise ValueError("malformed bracketed IPv6 host") from err
+    if "%" in host:
+        raise ValueError("IPv6 zone identifiers are not supported")
+    # Bare IPv6 is accepted; a single colon means host:port, which is not.
+    if host.count(":") > 1:
+        try:
+            addr = ipaddress.IPv6Address(host)
+            if addr.ipv4_mapped:
+                return addr.ipv4_mapped.compressed
+            return addr.compressed.lower()
+        except ValueError as err:
+            raise ValueError("malformed IPv6 host") from err
+    if ":" in host:
+        raise ValueError("enter the port in the Port field, not in Host")
+    host = host.rstrip(".").lower()
+    if not host:
+        raise ValueError("host is empty")
+    try:
+        return ipaddress.IPv4Address(host).compressed
+    except ValueError:
+        pass
+    # Reject ambiguous all-numeric forms (0177.0.0.1, 2130706433, 1.2.3).
+    if re.fullmatch(r"[0-9.]+", host) or re.fullmatch(r"0x[0-9a-f]+", host):
+        raise ValueError("malformed IPv4 address")
+    try:
+        ascii_host = host.encode("idna").decode("ascii")
+    except UnicodeError as err:
+        raise ValueError("malformed hostname") from err
+    if len(ascii_host) > 253:
+        raise ValueError("hostname is too long")
+    labels = ascii_host.split(".")
+    for label in labels:
+        if not label or len(label) > 63 or label.startswith("-") or label.endswith("-"):
+            raise ValueError("malformed hostname")
+        if not re.fullmatch(r"[a-z0-9-]+", label):
+            raise ValueError("malformed hostname")
+    return ascii_host
+
+
+def url_host(host: str) -> str:
+    """Host form for a URL authority (bracket IPv6)."""
+    return f"[{host}]" if ":" in host else host
+
+
+def endpoint_identity(host: str) -> str:
+    """Fallback system identity: same host, regardless of port/SSL."""
+    return f"host:{canonical_host(host)}"
+
+
+def system_identity(site_id: Any, host: str) -> str:
+    site = normalize_id(site_id)
+    return f"site:{site}" if site else endpoint_identity(host)
 
 
 def _as_list(payload: Any) -> list[dict[str, Any]]:
@@ -55,6 +145,20 @@ def _as_list(payload: Any) -> list[dict[str, Any]]:
             if isinstance(value, list):
                 return [x for x in value if isinstance(x, dict)]
     return []
+
+
+def collection_items(payload: Any) -> list[dict[str, Any]] | None:
+    """Strict collection shape; None means malformed, [] means truly empty."""
+    if isinstance(payload, list):
+        return [x for x in payload if isinstance(x, dict)] if all(isinstance(x, dict) for x in payload) else None
+    if isinstance(payload, dict):
+        for key in ("data", "items", "cameras", "alarms", "eventTypes", "sites"):
+            if key in payload:
+                value = payload[key]
+                if isinstance(value, list) and all(isinstance(x, dict) for x in value):
+                    return value
+                return None
+    return None
 
 
 def _truthy(value: Any, default: bool = True) -> bool:
@@ -78,10 +182,12 @@ class Camera:
 
 def parse_cameras(payload: Any) -> list[Camera]:
     cameras: list[Camera] = []
+    seen: set[str] = set()
     for item in _as_list(payload):
-        cam_id = item.get("id") or item.get("Id")
-        if not cam_id:
+        cam_id = normalize_id(item.get("id") or item.get("Id"))
+        if not cam_id or cam_id in seen:
             continue
+        seen.add(cam_id)
         name = (
             item.get("displayName")
             or item.get("name")
@@ -91,15 +197,15 @@ def parse_cameras(payload: Any) -> list[Camera]:
         parent = item.get("parent") or {}
         hardware_id = None
         if isinstance(parent, dict):
-            hardware_id = parent.get("id")
-        hardware_id = hardware_id or item.get("hardwareId") or item.get("parentId")
+            hardware_id = normalize_id(parent.get("id"))
+        hardware_id = hardware_id or normalize_id(item.get("hardwareId") or item.get("parentId"))
         cameras.append(
             Camera(
                 id=str(cam_id),
                 name=str(name),
                 enabled=_truthy(item.get("enabled"), True),
-                model=item.get("model") or item.get("deviceModel"),
-                hardware_id=str(hardware_id) if hardware_id else None,
+                model=str(item.get("model") or item.get("deviceModel")) if (item.get("model") or item.get("deviceModel")) else None,
+                hardware_id=hardware_id,
             )
         )
     return cameras
@@ -110,11 +216,11 @@ def parse_site_id(payload: Any) -> str | None:
     for item in _as_list(payload):
         site_id = item.get("id") or item.get("Id")
         if site_id:
-            return str(site_id)
+            return normalize_id(site_id)
     if isinstance(payload, dict):
         site_id = payload.get("id")
         if site_id:
-            return str(site_id)
+            return normalize_id(site_id)
     return None
 
 
@@ -144,13 +250,13 @@ def parse_event_types(payload: Any) -> dict[str, dict[str, str]]:
     """Return {event_type_id: {"name": ..., "kind": ...}}."""
     result: dict[str, dict[str, str]] = {}
     for item in _as_list(payload):
-        type_id = item.get("id") or item.get("Id")
-        if not type_id:
+        type_id = normalize_id(item.get("id") or item.get("Id"))
+        if not type_id or type_id in result:
             continue
         name = str(
             item.get("displayName") or item.get("name") or item.get("Name") or ""
         )
-        result[str(type_id)] = {
+        result[type_id] = {
             "name": name,
             "kind": classify_event_type_name(name),
         }
@@ -200,7 +306,7 @@ def parse_cloud_event(
         source_id = source_id or None
     elif isinstance(source, str):
         source_id = source
-    info = (event_types or {}).get(str(type_id), {}) if type_id else {}
+    info = (event_types or {}).get(normalize_id(type_id) or "", {}) if type_id else {}
     # Some payloads embed a readable name; prefer discovery, fall back.
     name = info.get("name") or raw.get("eventTypeName") or raw.get("name")
     kind = info.get("kind")
@@ -209,11 +315,11 @@ def parse_cloud_event(
     data = raw.get("data")
     return XProtectEvent(
         id=str(raw["id"]) if raw.get("id") else None,
-        type_id=str(type_id) if type_id else None,
+        type_id=normalize_id(type_id),
         kind=kind,
         type_name=str(name) if name else None,
         source=str(source) if source else None,
-        source_id=source_id,
+        source_id=normalize_id(source_id),
         resource_type=resource_type,
         time=str(raw["time"]) if raw.get("time") else None,
         data=data if isinstance(data, dict) else {},
@@ -319,9 +425,9 @@ class StateTracker:
     def set_alarm_counts(self, counts: dict[str, int]) -> None:
         """Set per-camera alarm state from a polled active-alarm list."""
         for camera_id, state in self.cameras.items():
-            state.alarm = counts.get(camera_id, 0) > 0
+            state.alarm = counts.get(normalize_id(camera_id) or camera_id, 0) > 0
         for camera_id, count in counts.items():
-            self._state(camera_id).alarm = count > 0
+            self._state(normalize_id(camera_id) or camera_id).alarm = count > 0
 
 
 def parse_alarm_counts(payload: Any) -> dict[str, int]:
@@ -338,22 +444,31 @@ def parse_alarm_counts(payload: Any) -> dict[str, int]:
         source_id = None
         for key in ("sourceId", "cameraId", "deviceId"):
             if item.get(key):
-                source_id = str(item[key])
+                source_id = normalize_id(item[key])
                 break
         if source_id is None:
             source = item.get("source")
             if isinstance(source, dict):
-                source_id = source.get("id") or source.get("sourceId")
+                source_id = normalize_id(source.get("id") or source.get("sourceId"))
             elif isinstance(source, str) and "/" in source:
-                source_id = source.partition("/")[2]
+                source_id = normalize_id(source.partition("/")[2])
         if source_id:
-            counts[str(source_id)] = counts.get(str(source_id), 0) + 1
+            counts[source_id] = counts.get(source_id, 0) + 1
     return counts
 
 
 def alarms_supported(status: int | None) -> bool:
-    """Feature detection: Essential+ / old versions reject alarms API."""
+    """True only on success; use alarm_status_kind to distinguish errors."""
     return status == 200
+
+
+def alarm_status_kind(status: int | None) -> str:
+    """supported | unsupported | error. Permission/server errors are errors."""
+    if status == 200:
+        return "supported"
+    if status in (404, 405, 501):
+        return "unsupported"
+    return "error"
 
 
 def backoff_delay(attempt: int, minimum: float = 1.0, maximum: float = 300.0) -> float:
@@ -379,3 +494,99 @@ def subscription_filters(
             "eventTypes": ["*"],
         }
     ]
+
+
+class EventDeduper:
+    """Bounded replay dedupe; resume ID never regresses."""
+
+    def __init__(self, max_seen: int = 1000) -> None:
+        self.max_seen = max_seen
+        self._seen: OrderedDict[str, None] = OrderedDict()
+        self.last_event_id = ""
+        self._last_time = ""
+
+    def accept(self, event: XProtectEvent) -> bool:
+        if event.id:
+            if event.id in self._seen:
+                return False
+            self._seen[event.id] = None
+            while len(self._seen) > self.max_seen:
+                self._seen.popitem(last=False)
+            self._advance(event)
+        return True
+
+    def _advance(self, event: XProtectEvent) -> None:
+        assert event.id
+        if not self.last_event_id:
+            self.last_event_id = event.id
+            self._last_time = event.time or ""
+            return
+        if self.last_event_id.isdigit() and event.id.isdigit():
+            if int(event.id) > int(self.last_event_id):
+                self.last_event_id = event.id
+                self._last_time = event.time or self._last_time
+            return
+        # Non-numeric IDs: only advance on non-regressing timestamps.
+        if event.time and event.time >= self._last_time:
+            self.last_event_id = event.id
+            self._last_time = event.time
+
+
+class ReconnectPolicy:
+    """Delay after clean closes and failures; reset only after stability."""
+
+    def __init__(self, minimum: float = 1.0, maximum: float = 300.0, stable_seconds: float = 60.0) -> None:
+        self.minimum = minimum
+        self.maximum = maximum
+        self.stable_seconds = stable_seconds
+        self.attempt = 0
+
+    def delay_after_disconnect(self, connected_seconds: float) -> float:
+        if connected_seconds >= self.stable_seconds:
+            self.attempt = 0
+        self.attempt += 1
+        return backoff_delay(self.attempt, self.minimum, self.maximum)
+
+
+def command_response(payload: Any, command_id: int) -> dict[str, Any] | None:
+    """Return a websocket command response for command_id, if this is one."""
+    if not isinstance(payload, dict):
+        return None
+    raw_id = payload.get("commandId", payload.get("command_id"))
+    if isinstance(raw_id, bool) or not isinstance(raw_id, int):
+        # Accept digit strings, reject bool/float coercion matches.
+        if not (isinstance(raw_id, str) and raw_id.isdigit()):
+            return None
+        raw_id = int(raw_id)
+    if raw_id != command_id:
+        return None
+    return payload
+
+
+def command_error(payload: dict[str, Any]) -> str | None:
+    """Error text if a command response reports failure."""
+    status = payload.get("status")
+    if status is None:
+        for key in ("statusCode", "code", "errorCode"):
+            if payload.get(key) is not None:
+                status = payload[key]
+                break
+    if isinstance(status, float) and status.is_integer():
+        status = int(status)
+    if isinstance(status, str) and status.isdigit():
+        status = int(status)
+    if isinstance(status, int) and status >= 400:
+        return f"websocket command rejected (status {status})"
+    if isinstance(status, str) and status.lower() in ("error", "failed", "failure", "denied", "rejected"):
+        return f"websocket command rejected (status {status})"
+    for key in ("error", "errorMessage", "errors"):
+        value = payload.get(key)
+        if value:
+            return f"websocket command rejected: {value}"
+    if str(payload.get("result", "")).lower() in ("error", "failed", "failure", "denied", "rejected"):
+        return "websocket command rejected"
+    for key in ("success", "ok"):
+        value = payload.get(key)
+        if value is False or value == 0 or (isinstance(value, str) and value.lower() in ("false", "0")):
+            return "websocket command rejected"
+    return None

@@ -2,18 +2,20 @@
 
 Auth: OAuth2 password grant against the XProtect identity provider
 (POST /idp/connect/token, client_id=GrantValidatorClient, basic user),
-then Bearer token on /api/rest/v1/... calls. Tokens live ~3600 s;
-we cache, refresh before expiry, and retry once on a 401 with a fresh
-token. Credentials are never logged; host appears only at debug level
-in the coordinator, never here.
+then Bearer token on /api/rest/v1/... calls. Tokens are cached and
+refreshed before expiry, with one retry on 401. Redirects are never
+followed (credentials/token must not be forwarded), and response bodies
+are size-capped before JSON parsing. Credentials are never logged.
 """
 
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import time
 from typing import Any
+from urllib.parse import quote
 
 try:
     import aiohttp
@@ -21,11 +23,39 @@ except ImportError:  # pragma: no cover - offline tests stub the session
     aiohttp = None  # type: ignore[assignment]
 
 try:
-    from .const import REQUEST_TIMEOUT, TOKEN_SAFETY_MARGIN
-    from .protocol import parse_alarm_counts, parse_cameras, parse_event_types, parse_site_id
+    from .const import MAX_RESPONSE_BYTES, REQUEST_TIMEOUT, TOKEN_SAFETY_MARGIN, WS_COMMAND_TIMEOUT
+    from .protocol import (
+        alarm_status_kind,
+        canonical_host,
+        collection_items,
+        command_error,
+        command_response,
+        normalize_id,
+        parse_alarm_counts,
+        parse_cameras,
+        parse_event_types,
+        parse_site_id,
+        subscription_filters,
+        system_identity,
+        url_host,
+    )
 except ImportError:  # pragma: no cover - standalone tests
-    from const import REQUEST_TIMEOUT, TOKEN_SAFETY_MARGIN  # type: ignore
-    from protocol import parse_alarm_counts, parse_cameras, parse_event_types, parse_site_id  # type: ignore
+    from const import MAX_RESPONSE_BYTES, REQUEST_TIMEOUT, TOKEN_SAFETY_MARGIN, WS_COMMAND_TIMEOUT  # type: ignore
+    from protocol import (  # type: ignore
+        alarm_status_kind,
+        canonical_host,
+        collection_items,
+        command_error,
+        command_response,
+        normalize_id,
+        parse_alarm_counts,
+        parse_cameras,
+        parse_event_types,
+        parse_site_id,
+        subscription_filters,
+        system_identity,
+        url_host,
+    )
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -46,6 +76,126 @@ class XProtectGatewayError(XProtectError):
     """Connected, but the API Gateway API is not answering as expected."""
 
 
+async def _read_json_capped(resp: Any, limit: int = MAX_RESPONSE_BYTES) -> Any:
+    """Read a JSON body with a hard size cap; None for empty/invalid."""
+    length = getattr(resp, "content_length", None)
+    if isinstance(length, int) and length > limit:
+        raise XProtectGatewayError("XProtect response was too large")
+    body = b""
+    content = getattr(resp, "content", None)
+    if content is not None and hasattr(content, "iter_chunked"):
+        async for chunk in content.iter_chunked(65536):
+            body += chunk
+            if len(body) > limit:
+                raise XProtectGatewayError("XProtect response was too large")
+    elif hasattr(resp, "read"):
+        body = await resp.read()
+        if len(body) > limit:
+            raise XProtectGatewayError("XProtect response was too large")
+    elif hasattr(resp, "json"):
+        # Test doubles only; real aiohttp responses take the capped path.
+        return await resp.json(content_type=None)
+    if not body:
+        return None
+    try:
+        return json.loads(body.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        return None
+
+
+async def async_websocket_handshake(
+    ws: Any,
+    *,
+    event_types: dict[str, dict[str, str]] | None = None,
+    session_id: str = "",
+    last_event_id: str = "",
+    command_id_start: int = 0,
+    timeout: float = WS_COMMAND_TIMEOUT,
+) -> dict[str, Any]:
+    """Sequential startSession -> addSubscription handshake.
+
+    Returns only after both commands are acknowledged without error.
+    No ``authenticate`` command is sent: Milestone added it in
+    2024 R1, and the Authorization header carries the token, so older
+    gateways are not sent a command they may reject. Events arriving
+    during the handshake are buffered for the caller, never dropped.
+    ``getState`` is sent after subscription succeeds; its reply (state
+    events and/or a command response) is handled by the receive loop,
+    and a command error there forces reconnect.
+    """
+    command_id = command_id_start
+    buffered: list[Any] = []
+    new_session_id = session_id
+
+    async def _command(payload: dict[str, Any], accept_keys: tuple[str, ...]) -> dict[str, Any]:
+        nonlocal command_id
+        command_id += 1
+        cid = command_id
+        await ws.send_json({**payload, "commandId": cid})
+        deadline = time.monotonic() + timeout
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise XProtectGatewayError(
+                    f"websocket {payload['command']} was not acknowledged"
+                )
+            try:
+                msg = await ws.receive(timeout=remaining)
+            except asyncio.TimeoutError as err:
+                raise XProtectGatewayError(
+                    f"websocket {payload['command']} was not acknowledged"
+                ) from err
+            msg_type = getattr(getattr(msg, "type", None), "name", "")
+            if msg_type in ("CLOSE", "CLOSED", "ERROR"):
+                raise XProtectConnectionError("websocket closed during handshake")
+            if msg_type not in ("TEXT", "BINARY", ""):
+                continue
+            try:
+                data = json.loads(msg.data)
+            except (TypeError, ValueError):
+                continue
+            response = command_response(data, cid)
+            if response is None and isinstance(data, dict) and "commandId" not in data and "command_id" not in data and any(
+                data.get(key) for key in accept_keys
+            ) and "events" not in data:
+                response = data
+            if response is not None:
+                error = command_error(response)
+                if error:
+                    raise XProtectGatewayError(error)
+                return response
+            if isinstance(data, dict) and ("commandId" in data or "status" in data):
+                error = command_error(data)
+                if error:
+                    raise XProtectGatewayError(error)
+            buffered.append(data)
+
+    session_resp = await _command(
+        {
+            "command": "startSession",
+            "sessionId": session_id,
+            "eventId": last_event_id,
+        },
+        ("sessionId",),
+    )
+    if session_resp.get("sessionId"):
+        new_session_id = str(session_resp["sessionId"])
+    await _command(
+        {
+            "command": "addSubscription",
+            "filters": subscription_filters(event_types),
+        },
+        ("subscriptionId",),
+    )
+    command_id += 1
+    await ws.send_json({"command": "getState", "commandId": command_id})
+    return {
+        "session_id": new_session_id,
+        "command_id": command_id,
+        "buffered": buffered,
+    }
+
+
 class XProtectClient:
     def __init__(
         self,
@@ -59,23 +209,47 @@ class XProtectClient:
         verify_ssl: bool = True,
         timeout: float = REQUEST_TIMEOUT,
     ) -> None:
+        try:
+            self.host = canonical_host(host)
+        except ValueError as err:
+            raise XProtectGatewayError(f"invalid host: {err}") from err
+        try:
+            port_int = int(port)
+        except (TypeError, ValueError) as err:
+            raise XProtectGatewayError("invalid port") from err
+        if isinstance(port, bool) or not 1 <= port_int <= 65535:
+            raise XProtectGatewayError("invalid port")
+        if not isinstance(username, str) or not username.strip():
+            raise XProtectGatewayError("username is required")
+        if not isinstance(password, str) or not password:
+            raise XProtectGatewayError("password is required")
         self._session = session
-        self.host = host
-        self.port = port
+        self.port = port_int
         self._username = username
         self._password = password
-        self.use_ssl = use_ssl
-        self.verify_ssl = verify_ssl
+        self.use_ssl = bool(use_ssl)
+        self.verify_ssl = bool(verify_ssl)
         self._timeout = timeout
         self._token: str | None = None
         self._token_expiry: float = 0.0
         self._token_lock = asyncio.Lock()
-        scheme = "https" if use_ssl else "http"
-        self.base_url = f"{scheme}://{host}:{port}"
-        ws_scheme = "wss" if use_ssl else "ws"
-        self.ws_url = f"{ws_scheme}://{host}:{port}/api/ws/events/v1"
+        self.last_alarm_error: str | None = None
+        self.last_site_error: str | None = None
+        authority = f"{url_host(self.host)}:{self.port}"
+        scheme = "https" if self.use_ssl else "http"
+        self.base_url = f"{scheme}://{authority}"
+        ws_scheme = "wss" if self.use_ssl else "ws"
+        self.ws_url = f"{ws_scheme}://{authority}/api/ws/events/v1"
 
-    # -- token ---------------------------------------------------------
+    @property
+    def secrets(self) -> list[str]:
+        """Values that must be scrubbed from logs/diagnostics."""
+        return [self.host, self._username, self._password, self._token or ""]
+
+    @property
+    def ssl_option(self) -> Any:
+        return self.verify_ssl if self.use_ssl else False
+
     async def async_token(self, force: bool = False) -> str:
         async with self._token_lock:
             if (
@@ -94,8 +268,9 @@ class XProtectClient:
                 async with self._session.post(
                     f"{self.base_url}/idp/connect/token",
                     data=data,
-                    ssl=self.verify_ssl if self.use_ssl else False,
+                    ssl=self.ssl_option,
                     timeout=self._timeout,
+                    allow_redirects=False,
                 ) as resp:
                     if resp.status in (400, 401, 403):
                         raise XProtectAuthError(
@@ -106,15 +281,15 @@ class XProtectClient:
                             f"token endpoint returned HTTP {resp.status} - "
                             "is the API Gateway installed?"
                         )
-                    payload = await resp.json(content_type=None)
+                    payload = await _read_json_capped(resp)
             except XProtectError:
                 raise
-            except Exception as err:  # aiohttp/timeout/ssl, type varies
+            except Exception as err:
                 raise XProtectConnectionError(
                     f"cannot reach XProtect server: {type(err).__name__}"
                 ) from err
             token = payload.get("access_token") if isinstance(payload, dict) else None
-            if not token:
+            if not token or not isinstance(token, str):
                 raise XProtectGatewayError("token response had no access_token")
             expires_in = 3600
             if isinstance(payload, dict) and payload.get("expires_in"):
@@ -122,16 +297,16 @@ class XProtectClient:
                     expires_in = int(payload["expires_in"])
                 except (TypeError, ValueError):
                     expires_in = 3600
-            self._token = str(token)
+            expires_in = min(max(expires_in, 60), 86400)
+            self._token = token
             self._token_expiry = time.monotonic() + expires_in
             _LOGGER.debug("XProtect token obtained, expires_in=%s", expires_in)
             return self._token
 
-    # -- REST ----------------------------------------------------------
     async def _request(
         self, method: str, path: str, *, params: dict | None = None
     ) -> tuple[int, Any]:
-        """One request, one 401 retry with a fresh token."""
+        """One request, one 401 retry with a fresh token. No redirects."""
         for attempt in (0, 1):
             token = await self.async_token(force=attempt == 1)
             try:
@@ -143,17 +318,19 @@ class XProtectClient:
                         "Content-Type": "application/json; charset=utf-8",
                     },
                     params=params,
-                    ssl=self.verify_ssl if self.use_ssl else False,
+                    ssl=self.ssl_option,
                     timeout=self._timeout,
+                    allow_redirects=False,
                 ) as resp:
                     if resp.status == 401 and attempt == 0:
                         continue
                     if resp.status == 401:
                         raise XProtectAuthError("API rejected the token (HTTP 401)")
-                    payload: Any = None
                     try:
-                        payload = await resp.json(content_type=None)
-                    except Exception:
+                        payload = await _read_json_capped(resp)
+                    except XProtectGatewayError:
+                        if resp.status == 200:
+                            raise
                         payload = None
                     return resp.status, payload
             except XProtectError:
@@ -162,7 +339,7 @@ class XProtectClient:
                 raise XProtectConnectionError(
                     f"request failed: {type(err).__name__}"
                 ) from err
-        raise XProtectAuthError("API rejected the token (HTTP 401)")  # unreachable
+        raise XProtectAuthError("API rejected the token (HTTP 401)")
 
     async def async_cameras(self):
         status, payload = await self._request("GET", "/api/rest/v1/cameras")
@@ -171,46 +348,73 @@ class XProtectClient:
                 f"cameras endpoint returned HTTP {status} - "
                 "API Gateway missing or user lacks permission"
             )
+        items = collection_items(payload)
+        if items is None:
+            raise XProtectGatewayError("cameras endpoint returned a malformed list")
+        ids = [normalize_id(i.get("id") or i.get("Id")) for i in items]
+        if any(i is None for i in ids) or len(set(ids)) != len(ids):
+            raise XProtectGatewayError(
+                "cameras endpoint returned missing or duplicate camera IDs"
+            )
         return parse_cameras(payload)
 
     async def async_site_id(self) -> str | None:
-        try:
-            status, payload = await self._request("GET", "/api/rest/v1/sites")
-        except XProtectError:
-            return None
-        return parse_site_id(payload) if status == 200 else None
+        status, payload = await self._request("GET", "/api/rest/v1/sites")
+        if status == 200:
+            self.last_site_error = None
+            return parse_site_id(payload)
+        # Site ID is best-effort identity; permission/server errors
+        # degrade to host identity instead of blocking setup.
+        self.last_site_error = f"sites endpoint returned HTTP {status}"
+        return None
 
     async def async_event_types(self) -> dict[str, dict[str, str]]:
         status, payload = await self._request("GET", "/api/rest/v1/eventTypes")
         if status != 200:
-            _LOGGER.debug("eventTypes returned HTTP %s; kinds by name only", status)
-            return {}
+            raise XProtectGatewayError(
+                f"eventTypes endpoint returned HTTP {status} - "
+                "motion/communication kinds cannot be identified"
+            )
+        if collection_items(payload) is None:
+            raise XProtectGatewayError("eventTypes endpoint returned a malformed list")
         return parse_event_types(payload)
 
-    async def async_alarm_counts(self) -> tuple[bool, dict[str, int]]:
-        """(supported, counts). Essential+ has no Alarm Manager."""
+    async def async_alarm_counts(self) -> tuple[bool | None, dict[str, int]]:
+        """(supported, counts); None = error, not 'unsupported'."""
         status, payload = await self._request("GET", "/api/rest/v1/alarms")
-        if status != 200:
+        kind = alarm_status_kind(status)
+        if kind == "supported":
+            if collection_items(payload) is None:
+                self.last_alarm_error = "alarms endpoint returned a malformed list"
+                return None, {}
+            self.last_alarm_error = None
+            return True, parse_alarm_counts(payload)
+        if kind == "unsupported":
+            self.last_alarm_error = None
             return False, {}
-        return True, parse_alarm_counts(payload)
+        self.last_alarm_error = f"alarms endpoint returned HTTP {status}"
+        return None, {}
 
     async def async_ptz_presets(self, camera_id: str) -> list[dict[str, Any]]:
         status, payload = await self._request(
-            "GET", f"/api/rest/v1/cameras/{camera_id}/ptzPresets"
+            "GET",
+            f"/api/rest/v1/cameras/{quote(str(camera_id), safe='')}/ptzPresets",
         )
         if status != 200:
             raise XProtectGatewayError(
                 f"PTZ presets returned HTTP {status} "
                 "(needs XProtect 2024 R2+ and a PTZ camera)"
             )
-        if isinstance(payload, dict) and isinstance(payload.get("data"), list):
-            return payload["data"]
-        return payload if isinstance(payload, list) else []
+        items = collection_items(payload)
+        if items is None:
+            raise XProtectGatewayError("PTZ presets returned a malformed list")
+        return items
 
     async def async_goto_ptz_preset(self, camera_id: str, preset_id: str) -> None:
         status, _ = await self._request(
             "POST",
-            f"/api/rest/v1/cameras/{camera_id}/ptzPresets/{preset_id}",
+            f"/api/rest/v1/cameras/{quote(str(camera_id), safe='')}"
+            f"/ptzPresets/{quote(str(preset_id), safe='')}",
             params={"task": "Goto"},
         )
         if status not in (200, 201, 202, 204):
@@ -219,13 +423,66 @@ class XProtectClient:
                 "(needs XProtect 2024 R2+)"
             )
 
-    async def async_validate(self) -> dict[str, Any]:
-        """Config-flow validation: token + cameras + feature detection."""
+    async def async_validate_websocket(
+        self, event_types: dict[str, dict[str, str]] | None = None
+    ) -> None:
+        """Prove the Event/State websocket handshake, then close."""
+        token = await self.async_token()
+        try:
+            async with self._session.ws_connect(
+                self.ws_url,
+                headers={"Authorization": f"Bearer {token}"},
+                ssl=self.ssl_option,
+                heartbeat=30,
+            ) as ws:
+                await async_websocket_handshake(ws, event_types=event_types)
+        except XProtectError:
+            raise
+        except Exception as err:
+            raise XProtectConnectionError(
+                f"websocket validation failed: {type(err).__name__}"
+            ) from err
+
+    async def async_validate(self, *, check_websocket: bool = True) -> dict[str, Any]:
+        """Config-flow validation: cameras + event types + websocket."""
         cameras = await self.async_cameras()
+        if not cameras:
+            raise XProtectGatewayError(
+                "no cameras are visible to this user - check the role's "
+                "camera permissions in XProtect"
+            )
+        if not any(cam.enabled for cam in cameras):
+            raise XProtectGatewayError(
+                "all visible cameras are disabled in XProtect"
+            )
         site_id = await self.async_site_id()
+        event_types = await self.async_event_types()
+        kinds = {v["kind"] for v in event_types.values()}
+        if not event_types or "motion_started" not in kinds:
+            raise XProtectGatewayError(
+                "eventTypes did not include a Motion Started type - "
+                "motion sensors would never move"
+            )
         alarms_ok, _ = await self.async_alarm_counts()
+        websocket_ok = False
+        if check_websocket:
+            await self.async_validate_websocket(event_types)
+            websocket_ok = True
+        degraded = []
+        if alarms_ok is None:
+            degraded.append("alarms_error")
+        if self.last_site_error:
+            degraded.append("site_id_unavailable")
         return {
             "camera_count": len(cameras),
+            "enabled_camera_count": sum(1 for c in cameras if c.enabled),
             "site_id": site_id,
+            "system_id": system_identity(site_id, self.host),
+            "host": self.host,
             "alarms_supported": alarms_ok,
+            "alarms_error": self.last_alarm_error,
+            "site_error": self.last_site_error,
+            "event_type_count": len(event_types),
+            "websocket_connected": websocket_ok,
+            "degraded": degraded,
         }

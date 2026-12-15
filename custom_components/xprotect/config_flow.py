@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
+import time
 from typing import Any
 
 import voluptuous as vol
@@ -30,6 +32,8 @@ from .const import (
     CONF_HOST,
     CONF_PASSWORD,
     CONF_PORT,
+    CONF_SITE_ID,
+    CONF_SYSTEM_ID,
     CONF_USERNAME,
     CONF_USE_SSL,
     CONF_VERIFY_SSL,
@@ -40,6 +44,10 @@ from .const import (
 )
 
 _LOGGER = logging.getLogger(__name__)
+from .protocol import canonical_host, endpoint_identity, normalize_id
+
+_FLOW_STATE = f"{DOMAIN}_config_flow_state"
+_RESERVATION_SECONDS = 30
 
 
 def _schema(defaults: dict[str, Any] | None = None) -> vol.Schema:
@@ -68,8 +76,70 @@ def _schema(defaults: dict[str, Any] | None = None) -> vol.Schema:
     )
 
 
+def _normalize_input(data: dict[str, Any]) -> dict[str, Any]:
+    out = dict(data)
+    out[CONF_HOST] = canonical_host(out.get(CONF_HOST, ""))
+    port = int(out[CONF_PORT])
+    if isinstance(out[CONF_PORT], bool) or not 1 <= port <= 65535:
+        raise ValueError("invalid port")
+    out[CONF_PORT] = port
+    out[CONF_USERNAME] = str(out.get(CONF_USERNAME, "")).strip()
+    if not out[CONF_USERNAME] or not out.get(CONF_PASSWORD):
+        raise ValueError("username/password required")
+    out[CONF_USE_SSL] = bool(out.get(CONF_USE_SSL, True))
+    out[CONF_VERIFY_SSL] = bool(out.get(CONF_VERIFY_SSL, True))
+    return out
+
+
+def _entry_system_id(entry: Any) -> str | None:
+    if entry.data.get(CONF_SYSTEM_ID):
+        return str(entry.data[CONF_SYSTEM_ID])
+    unique = entry.unique_id if isinstance(entry.unique_id, str) else ""
+    if unique.startswith(("site:", "host:")):
+        return unique
+    if unique and ":" not in unique:
+        return f"site:{normalize_id(unique)}"
+    try:
+        return endpoint_identity(entry.data.get(CONF_HOST, ""))
+    except Exception:
+        return None
+
+
+def _entry_site_id(entry: Any) -> str | None:
+    if entry.data.get(CONF_SITE_ID):
+        return normalize_id(entry.data[CONF_SITE_ID])
+    system = _entry_system_id(entry) or ""
+    return system[5:] if system.startswith("site:") else None
+
+
+async def _resolve(host: str) -> set[str]:
+    try:
+        infos = await asyncio.get_running_loop().getaddrinfo(host, None)
+    except Exception:
+        return set()
+    addresses = set()
+    for info in infos:
+        if not info or len(info) <= 4 or not info[4]:
+            continue
+        raw = str(info[4][0]).lower()
+        try:
+            import ipaddress
+            addr = ipaddress.ip_address(raw)
+            if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped:
+                addr = addr.ipv4_mapped
+            addresses.add(addr.compressed.lower())
+        except ValueError:
+            addresses.add(raw)
+    return addresses
+
+
 class XProtectConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
-    VERSION = 1
+    VERSION = 2
+
+    def _flow_state(self) -> dict[str, Any]:
+        return self.hass.data.setdefault(
+            _FLOW_STATE, {"lock": asyncio.Lock(), "reservations": {}}
+        )
 
     async def _async_validate(self, data: dict[str, Any]) -> dict[str, Any]:
         client = XProtectClient(
@@ -83,31 +153,162 @@ class XProtectConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         )
         return await client.async_validate()
 
+    async def _async_is_duplicate(
+        self,
+        *,
+        host: str,
+        system_id: str | None = None,
+        site_id: str | None = None,
+        exclude_entry_id: str | None = None,
+    ) -> bool:
+        """Duplicate by system/site/canonical host/resolved address.
+
+        Port and SSL variants of the same host count as the same system
+        when no site ID proves otherwise.
+        """
+        state = self._flow_state()
+        now = time.monotonic()
+        reservations = {
+            key: expiry
+            for key, expiry in state["reservations"].items()
+            if expiry > now
+        }
+        state["reservations"] = reservations
+        identities = {endpoint_identity(host)}
+        if system_id:
+            identities.add(system_id)
+        if site_id:
+            identities.add(f"site:{normalize_id(site_id)}")
+        # Reservations bridge create-entry visibility for new entries;
+        # reconfigure/reauth of an existing entry is checked against
+        # entries themselves (the flow lock serializes submits).
+        if exclude_entry_id is None and identities & set(reservations):
+            return True
+        addresses = await _resolve(host)
+        for entry in self.hass.config_entries.async_entries(DOMAIN):
+            if exclude_entry_id and entry.entry_id == exclude_entry_id:
+                continue
+            if system_id and _entry_system_id(entry) == system_id:
+                return True
+            if site_id and _entry_site_id(entry) == normalize_id(site_id):
+                return True
+            try:
+                other_host = canonical_host(entry.data.get(CONF_HOST, ""))
+            except Exception:
+                continue
+            if other_host == host:
+                return True
+            if addresses and addresses & await _resolve(other_host):
+                return True
+        return False
+
+    def _reserve(self, identities: set[str]) -> None:
+        expiry = time.monotonic() + _RESERVATION_SECONDS
+        reservations = self._flow_state()["reservations"]
+        for identity in identities:
+            reservations[identity] = expiry
+
+    async def _async_submit(
+        self,
+        user_input: dict[str, Any],
+        *,
+        existing_entry: Any | None = None,
+        credentials_only: bool = False,
+    ) -> tuple[dict[str, Any] | None, dict[str, Any] | None, str | None]:
+        """Validate under a flow lock. Returns (data, info, error_key)."""
+        async with self._flow_state()["lock"]:
+            try:
+                if credentials_only and existing_entry is not None:
+                    merged = {
+                        **existing_entry.data,
+                        CONF_USERNAME: user_input.get(CONF_USERNAME, ""),
+                        CONF_PASSWORD: user_input.get(CONF_PASSWORD, ""),
+                    }
+                    data = _normalize_input(merged)
+                else:
+                    data = _normalize_input(user_input)
+            except Exception:
+                return None, None, "invalid_host"
+            exclude = existing_entry.entry_id if existing_entry else None
+            if await self._async_is_duplicate(
+                host=data[CONF_HOST], exclude_entry_id=exclude
+            ):
+                return None, None, "already_configured"
+            try:
+                info = await self._async_validate(data)
+            except XProtectAuthError:
+                return None, None, "invalid_auth"
+            except XProtectConnectionError:
+                return None, None, "cannot_connect"
+            except XProtectGatewayError as err:
+                text = str(err).lower()
+                if "no cameras" in text or "disabled" in text:
+                    return None, None, "no_cameras"
+                if "invalid host" in text:
+                    return None, None, "invalid_host"
+                return None, None, "no_gateway"
+            except Exception:
+                _LOGGER.exception("Unexpected XProtect setup error")
+                return None, None, "unknown"
+            site_id = info.get("site_id")
+            # Reconfigure/reauth must stay on the same system when both
+            # site IDs are known.
+            if existing_entry is not None:
+                old_site = _entry_site_id(existing_entry)
+                if old_site and site_id and old_site != normalize_id(site_id):
+                    return None, None, "wrong_system"
+            if await self._async_is_duplicate(
+                host=data[CONF_HOST],
+                system_id=info.get("system_id"),
+                site_id=site_id,
+                exclude_entry_id=exclude,
+            ):
+                return None, None, "already_configured"
+            if existing_entry is not None and _entry_system_id(existing_entry):
+                # Preserve entity identity across host/site changes.
+                data[CONF_SYSTEM_ID] = _entry_system_id(existing_entry)
+            else:
+                data[CONF_SYSTEM_ID] = info["system_id"]
+            if site_id:
+                data[CONF_SITE_ID] = site_id
+            self._reserve(
+                {
+                    endpoint_identity(data[CONF_HOST]),
+                    data[CONF_SYSTEM_ID],
+                    info["system_id"],
+                }
+            )
+            return data, info, None
+
+    async def _async_update_and_reload_if_needed(self, entry: Any, data: dict[str, Any]) -> None:
+        self.hass.config_entries.async_update_entry(entry, data=data)
+        state = str(getattr(entry, "state", "")).lower()
+        # Loaded entries reload via the update listener (single reload).
+        # Failed/not-loaded entries may have no live listener path, so
+        # reload explicitly; reauth after a password change is exactly
+        # that case.
+        if state != "loaded" and not state.endswith(".loaded"):
+            # Schedule, never await: async_reload aborts in-progress
+            # reauth flows (including this one) and can raise for
+            # non-recoverable states after data is already saved.
+            self.hass.config_entries.async_schedule_reload(entry.entry_id)
+
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> FlowResult:
         errors: dict[str, str] = {}
         if user_input is not None:
-            user_input[CONF_PORT] = int(user_input[CONF_PORT])
-            try:
-                info = await self._async_validate(user_input)
-            except XProtectAuthError:
-                errors["base"] = "invalid_auth"
-            except XProtectConnectionError:
-                errors["base"] = "cannot_connect"
-            except XProtectGatewayError:
-                errors["base"] = "no_gateway"
-            except Exception:  # noqa: BLE001 - flow must not crash
-                _LOGGER.exception("Unexpected XProtect setup error")
-                errors["base"] = "unknown"
+            data, _info, error = await self._async_submit(user_input)
+            if error:
+                if error == "already_configured":
+                    return self.async_abort(reason="already_configured")
+                errors["base"] = error
             else:
-                unique_id = info.get("site_id") or (
-                    f"{user_input[CONF_HOST]}:{user_input[CONF_PORT]}"
-                )
-                await self.async_set_unique_id(unique_id)
+                assert data is not None
+                await self.async_set_unique_id(data[CONF_SYSTEM_ID])
                 self._abort_if_unique_id_configured()
                 return self.async_create_entry(
-                    title=f"XProtect ({user_input[CONF_HOST]})", data=user_input
+                    title=f"XProtect ({data[CONF_HOST]})", data=data
                 )
         return self.async_show_form(
             step_id="user", data_schema=_schema(user_input), errors=errors
@@ -127,21 +328,26 @@ class XProtectConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         errors: dict[str, str] = {}
         entry = self._reauth_entry
         if user_input is not None:
-            data = {**entry.data, **user_input}
-            data[CONF_PORT] = int(data[CONF_PORT])
-            try:
-                await self._async_validate(data)
-            except XProtectAuthError:
-                errors["base"] = "invalid_auth"
-            except XProtectConnectionError:
-                errors["base"] = "cannot_connect"
-            except XProtectGatewayError:
-                errors["base"] = "no_gateway"
+            data, _info, error = await self._async_submit(
+                user_input, existing_entry=entry, credentials_only=True
+            )
+            if error:
+                errors["base"] = error
             else:
-                return self.async_update_reload_and_abort(entry, data=data)
+                await self._async_update_and_reload_if_needed(entry, data)
+                return self.async_abort(reason="reauth_successful")
         return self.async_show_form(
             step_id="reauth_confirm",
-            data_schema=_schema(entry.data),
+            data_schema=vol.Schema(
+                {
+                    vol.Required(
+                        CONF_USERNAME, default=entry.data.get(CONF_USERNAME, "")
+                    ): TextSelector(),
+                    vol.Required(CONF_PASSWORD): TextSelector(
+                        TextSelectorConfig(type=TextSelectorType.PASSWORD)
+                    ),
+                }
+            ),
             errors=errors,
         )
 
@@ -151,17 +357,14 @@ class XProtectConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         entry = self.hass.config_entries.async_get_entry(self.context["entry_id"])
         errors: dict[str, str] = {}
         if user_input is not None:
-            user_input[CONF_PORT] = int(user_input[CONF_PORT])
-            try:
-                await self._async_validate(user_input)
-            except XProtectAuthError:
-                errors["base"] = "invalid_auth"
-            except XProtectConnectionError:
-                errors["base"] = "cannot_connect"
-            except XProtectGatewayError:
-                errors["base"] = "no_gateway"
+            data, _info, error = await self._async_submit(
+                user_input, existing_entry=entry
+            )
+            if error:
+                errors["base"] = error
             else:
-                return self.async_update_reload_and_abort(entry, data=user_input)
+                await self._async_update_and_reload_if_needed(entry, data)
+                return self.async_abort(reason="reconfigure_successful")
         return self.async_show_form(
             step_id="reconfigure",
             data_schema=_schema(entry.data),
@@ -187,8 +390,8 @@ class XProtectOptionsFlow(config_entries.OptionsFlow):
             return self.async_create_entry(
                 title="",
                 data={
-                    "scan_interval": int(user_input["scan_interval"]),
-                    "motion_off_delay": int(user_input["motion_off_delay"]),
+                    "scan_interval": min(max(int(user_input["scan_interval"]), 60), 3600),
+                    "motion_off_delay": min(max(int(user_input["motion_off_delay"]), 5), 600),
                 },
             )
         options = self._entry.options

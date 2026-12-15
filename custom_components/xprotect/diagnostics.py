@@ -25,18 +25,27 @@ except ImportError:  # pragma: no cover
     HomeAssistant = Any  # type: ignore
 
 REDACTED = "**REDACTED**"
-_SECRET_KEYS = {CONF_HOST, CONF_USERNAME, CONF_PASSWORD}
+_SECRET_KEYS = {CONF_HOST, CONF_USERNAME, CONF_PASSWORD, "token", "access_token", "authorization", "system_id", "site_id"}
 
 
-def _redact(data: dict[str, Any], secrets: list[str | None]) -> dict[str, Any]:
+def _redact_value(value: Any, secrets: list[str]) -> Any:
+    if isinstance(value, str):
+        return scrub(value, secrets)
+    if isinstance(value, dict):
+        return _redact(value, secrets)
+    if isinstance(value, (list, tuple)):
+        return [_redact_value(item, secrets) for item in value]
+    return value
+
+
+def _redact(data: dict[str, Any], secrets: list[str]) -> dict[str, Any]:
     out: dict[str, Any] = {}
     for key, value in data.items():
-        if key in _SECRET_KEYS:
-            out[key] = REDACTED
-        elif isinstance(value, str):
-            out[key] = scrub(value, secrets)
+        clean_key = scrub(str(key), secrets) or str(key)
+        if str(key).lower() in _SECRET_KEYS:
+            out[clean_key] = REDACTED
         else:
-            out[key] = value
+            out[clean_key] = _redact_value(value, secrets)
     return out
 
 
@@ -53,9 +62,7 @@ def build_diagnostics_payload(
         config_data.get(CONF_PASSWORD),
     ]
     secrets = [s for s in secrets if isinstance(s, str) and s]
-    snap = dict(snapshot)
-    if isinstance(snap.get("last_error"), str):
-        snap["last_error"] = scrub(snap["last_error"], secrets)
+    snap = _redact(dict(snapshot), secrets)
     return {
         "integration": {
             "domain": DOMAIN,
@@ -74,7 +81,7 @@ def build_diagnostics_payload(
 async def async_get_config_entry_diagnostics(
     hass: HomeAssistant, entry: ConfigEntry
 ) -> dict[str, Any]:
-    coordinator = hass.data.get(DOMAIN, {}).get(entry.entry_id)
+    coordinator = getattr(entry, "runtime_data", None)
     snapshot = coordinator.debug_snapshot() if coordinator is not None else {}
     return build_diagnostics_payload(
         home_assistant_version=getattr(hass.config, "version", None),

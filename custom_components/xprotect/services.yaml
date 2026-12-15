@@ -4,7 +4,7 @@ goto_ptz_preset:
   fields:
     camera_id:
       name: Camera ID
-      description: The XProtect camera ID (shown in the camera device info / diagnostics).
+      description: The XProtect camera ID (shown as camera_id in diagnostics).
       required: true
       selector:
         text:
@@ -12,5 +12,11 @@ goto_ptz_preset:
       name: Preset
       description: PTZ preset name as defined in XProtect, or its preset ID.
       required: true
+      selector:
+        text:
+    config_entry_id:
+      name: Config entry ID
+      description: Optional. Required only if the same camera ID exists in multiple XProtect entries.
+      required: false
       selector:
         text:

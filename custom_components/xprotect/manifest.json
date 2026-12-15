@@ -1,14 +1,21 @@
 {
   "domain": "xprotect",
   "name": "XProtect Connect",
+  "categories": [
+    "security_safety.cameras",
+    "security_safety.alarm_systems"
+  ],
   "codeowners": [
     "@krisrice1990-alt"
   ],
   "config_flow": true,
+  "connectivity": [
+    "network"
+  ],
   "documentation": "https://github.com/krisrice1990-alt/xprotect-connect",
   "integration_type": "hub",
   "iot_class": "local_push",
   "issue_tracker": "https://github.com/krisrice1990-alt/xprotect-connect/issues",
   "requirements": [],
-  "version": "0.1.0"
+  "version": "0.1.1"
 }

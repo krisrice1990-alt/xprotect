@@ -1,25 +1,27 @@
 {
   "config": {
     "abort": {
-      "already_configured": "This XProtect system is already configured."
+      "already_configured": "This XProtect system is already configured.",
+      "reauth_successful": "Reconnected to XProtect.",
+      "reconfigure_successful": "XProtect connection updated."
     },
     "error": {
       "cannot_connect": "Cannot reach the XProtect server. Check the host, port and HTTPS setting.",
       "invalid_auth": "Login rejected. Check the basic username and password.",
-      "no_gateway": "Connected, but the API Gateway did not answer. Install/enable the API Gateway (XProtect 2023 R3 or newer recommended) and check the user's permissions.",
-      "unknown": "Unexpected error. Enable debug logging and check the log."
+      "no_gateway": "Connected, but the API Gateway did not answer as expected, event types/websocket could not be proven, or the user lacks permission. Check the API Gateway and role permissions.",
+      "unknown": "Unexpected error. Enable debug logging and check the log.",
+      "already_configured": "This XProtect system is already configured.",
+      "invalid_host": "Enter a bare host/IP address (no http://, path, or port in the Host field).",
+      "no_cameras": "No enabled cameras are visible to this user. Check the role permissions in XProtect.",
+      "wrong_system": "That address is a different XProtect system. Use Reconfigure on that system entry instead."
     },
     "step": {
       "reauth_confirm": {
         "data": {
-          "host": "Host / IP address",
-          "password": "Password",
-          "port": "Port",
-          "use_ssl": "Use HTTPS",
           "username": "Basic username",
-          "verify_ssl": "Verify SSL certificate"
+          "password": "Password"
         },
-        "description": "Your XProtect login stopped working. Check the basic user and password.",
+        "description": "Your XProtect login stopped working. Enter the basic username and password for the same system. To change host/port, cancel and use Reconfigure.",
         "title": "Reconnect to XProtect"
       },
       "reconfigure": {
@@ -31,7 +33,8 @@
           "username": "Basic username",
           "verify_ssl": "Verify SSL certificate"
         },
-        "title": "Change XProtect connection"
+        "title": "Change XProtect connection",
+        "description": "Change the connection for this same XProtect system. Warning: turning HTTPS off sends the password and token in cleartext on your network. Turning Verify SSL off removes protection against a fake server."
       },
       "user": {
         "data": {
@@ -42,7 +45,7 @@
           "username": "Basic username",
           "verify_ssl": "Verify SSL certificate"
         },
-        "description": "Enter your XProtect API Gateway address and a basic user. Create the basic user in the Management Client under Security > Basic users, and give its role access to your cameras. Windows/AD users are not supported.",
+        "description": "Enter your XProtect API Gateway address and a basic user. Create the basic user in the Management Client under Security > Basic users, and give its role access to your cameras. Windows/AD users are not supported. Warning: turning HTTPS off sends the password and token in cleartext on your network. Turning Verify SSL off removes protection against a fake server.",
         "title": "Connect to XProtect"
       }
     }

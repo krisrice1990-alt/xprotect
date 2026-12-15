@@ -1,5 +1,9 @@
 # XProtect Connect
 
+<!-- ha-marketplace:exclude-start -->
+[![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=krisrice1990-alt&repository=xprotect-connect&category=integration)
+<!-- ha-marketplace:exclude-end -->
+
 Home Assistant integration for Milestone XProtect: camera motion,
 communication status, alarms, and live events from your XProtect
 system, over the local API Gateway. No cloud account.
@@ -42,9 +46,16 @@ on the issue tracker is the most useful thing you can send.
 
 ## Requirements
 
-- XProtect **2023 R3 or newer** recommended (Event and State
-  WebSocket). The API Gateway must be installed — it is mandatory
-  from 2023 R3, and usually runs on the management server host.
+- Home Assistant **2024.11.0 or newer**.
+- XProtect **2023 R3 or newer** is the design target (Event and State
+  WebSocket), but this is **not yet proven on a live system**. The
+  integration does not send the websocket `authenticate` command
+  (Milestone added that in 2024 R1); it authenticates with the
+  Authorization header, then requires acknowledged `startSession` and
+  `addSubscription` replies before sensors become available. If your
+  gateway rejects that, please report the exact XProtect version.
+  The API Gateway must be installed — it is mandatory from 2023 R3,
+  and usually runs on the management server host.
 - A **basic user** for Home Assistant:
   1. In the Management Client: **Security → Basic users → Add basic
      user**. Name it e.g. `homeassistant`, set a password.
@@ -57,33 +68,52 @@ on the issue tracker is the most useful thing you can send.
 - Alarms need Express+ or above (Alarm Manager). PTZ presets need
   2024 R2+.
 
+<!-- ha-marketplace:exclude-start -->
 ## Installation
 
 ### Marketplace (custom repository)
 
 1. In Home Assistant, open **Settings → Marketplace**, then the
    three-dot menu → **Custom repositories**.
-2. Add this repository's URL, category **Integration**.
+2. Add `https://github.com/krisrice1990-alt/xprotect-connect`,
+   category **Integration**.
 3. Install **XProtect Connect**, then restart Home Assistant.
+4. **Settings → Devices & services → Add integration →
+   XProtect Connect**.
 
 ### Manual
 
-Copy `custom_components/xprotect/` into your Home Assistant
-`config/custom_components/` folder and restart Home Assistant.
+1. In your Home Assistant config folder, create `custom_components`
+   if it does not exist yet — that is normal on a fresh install.
+2. Copy the whole `xprotect` folder from this repo's
+   `custom_components/` into it, so the final path is exactly
+   `config/custom_components/xprotect/manifest.json`.
+   Do not nest it (`custom_components/xprotect/xprotect/...`) and do
+   not copy loose files.
+3. Restart Home Assistant, then add the integration as below.
+<!-- ha-marketplace:exclude-end -->
 
 ## Setup
 
 1. **Settings → Devices & services → Add integration →
    XProtect Connect**.
-2. Enter the API Gateway host/IP (usually the management server),
-   port (443 for HTTPS; your gateway may use another port — check
-   the API Gateway install), and the basic username/password.
-3. Leave **Use HTTPS** on if your gateway has a certificate. Turn
-   **Verify SSL certificate** off only if you use a self-signed
-   certificate and understand the trade-off. If your gateway is
-   HTTP-only, turn HTTPS off.
-4. Submit. Your cameras appear as devices with Motion and
-   Communication sensors (plus Alarm where supported).
+2. Enter the bare API Gateway host/IP (usually the management
+   server; no `https://`, path, or port in the Host field — IPv6 may
+   be bare or bracketed), port (443 for HTTPS; your gateway may use
+   another port — check the API Gateway install), and the basic
+   username/password. The same system cannot be added twice via
+   hostname/IP, port, or HTTPS variants.
+3. Leave **Use HTTPS** on if your gateway has a certificate.
+   **Warning:** turning HTTPS off sends the password and token in
+   cleartext on your network. Turning **Verify SSL certificate** off
+   (self-signed certificate) removes protection against a fake
+   server impersonating your gateway. Only do either on a network
+   you trust.
+4. Submit. Setup proves cameras are visible, event types include
+   Motion Started, and the websocket session/subscription handshake
+   works; zero enabled cameras is an error, not an empty entry.
+   Your cameras appear as devices with Motion and Communication
+   sensors (plus Alarm where supported).
 
 Options (three-dot menu → **Configure**): camera-list refresh
 interval, and the motion off-delay used when XProtect sends Motion
@@ -131,8 +161,10 @@ automation:
 ## PTZ presets
 
 Developer tools → Actions → **XProtect Connect: Go to PTZ preset**,
-with the camera's XProtect ID and the preset name (or ID) as defined
-in XProtect. Needs XProtect 2024 R2+ and a PTZ camera.
+with the camera's XProtect ID (`camera_id` in diagnostics) and the
+preset name (or ID) as defined in XProtect. If the same camera ID
+exists in multiple entries, also pass `config_entry_id`.
+Needs XProtect 2024 R2+ and a PTZ camera.
 
 ## Something wrong? Get debug logs in 1 minute
 
@@ -145,7 +177,9 @@ in XProtect. Needs XProtect 2024 R2+ and a PTZ camera.
 5. Same menu → **Download diagnostics**
 6. Attach both files to a GitHub issue
 
-The diagnostics file has your host, username and password removed.
+The diagnostics file has your host, username, password and system
+IDs removed, including encoded/case variants in error text. It does
+include camera IDs/names/models — check it before posting.
 The debug log may contain your server's local address — check it
 before posting. It never contains your password or token.
 
@@ -173,11 +207,15 @@ logger:
   for VMD to run. Check the debug log for `Event kind=` lines while
   you walk in front of the camera.
 - **No Alarm entities** — your licence tier has no Alarm Manager
-  (Essential+), or the alarms API is unavailable. This is detected
-  automatically.
-- **Entities unavailable** — the websocket to the gateway dropped;
-  it reconnects with backoff and resumes the session, replaying
-  missed events where the server still holds them.
+  (Essential+). If instead the alarms endpoint returns a permission
+  or server error, diagnostics shows `alarms_supported: null` with
+  an `alarms_error`; that is a degraded state to report, not
+  Essential+.
+- **Entities unavailable** — the websocket to the gateway dropped
+  or its session/subscription was not acknowledged; it reconnects
+  with backoff (including after clean closes) and resumes the
+  session, replaying missed events where the server still holds
+  them. Replayed events are de-duplicated.
 
 ## How it connects
 

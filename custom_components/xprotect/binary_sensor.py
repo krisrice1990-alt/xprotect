@@ -24,18 +24,21 @@ _LOGGER = logging.getLogger(__name__)
 async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
-    coordinator: XProtectCoordinator = hass.data[DOMAIN][entry.entry_id]
+    coordinator: XProtectCoordinator = entry.runtime_data
     known: set[str] = set()
+    known_alarm: set[str] = set()
 
     def _add_new() -> None:
         entities: list[BinarySensorEntity] = []
         for camera in (coordinator.data or {}).values():
-            if camera.id in known:
-                continue
-            known.add(camera.id)
-            entities.append(XProtectMotionSensor(coordinator, entry, camera))
-            entities.append(XProtectOnlineSensor(coordinator, entry, camera))
-            if coordinator.alarms_supported:
+            if camera.id not in known:
+                known.add(camera.id)
+                entities.append(XProtectMotionSensor(coordinator, entry, camera))
+                entities.append(XProtectOnlineSensor(coordinator, entry, camera))
+            # Alarm entities are tracked separately so support appearing
+            # after first setup still creates them for known cameras.
+            if coordinator.alarms_supported and camera.id not in known_alarm:
+                known_alarm.add(camera.id)
                 entities.append(XProtectAlarmSensor(coordinator, entry, camera))
         if entities:
             _LOGGER.debug("Adding %d XProtect entities", len(entities))
@@ -54,20 +57,27 @@ class _Base(CoordinatorEntity[XProtectCoordinator], BinarySensorEntity):
         super().__init__(coordinator)
         self._entry = entry
         self._camera_id = camera.id
-        self._attr_unique_id = f"{entry.entry_id}_{camera.id}_{self._suffix}"
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, f"{entry.entry_id}_{camera.id}")},
-            name=camera.name,
-            manufacturer="Milestone XProtect",
-            model=camera.model,
-            via_device=(DOMAIN, entry.entry_id),
-        )
+        self._system_id = coordinator.system_id
+        self._attr_unique_id = f"{self._system_id}_{camera.id}_{self._suffix}"
+        self._camera_name = camera.name
+        self._camera_model = camera.model
 
     _suffix = "base"
 
     @property
     def _camera(self) -> Camera | None:
         return (self.coordinator.data or {}).get(self._camera_id)
+
+    @property
+    def device_info(self) -> DeviceInfo:
+        camera = self._camera
+        return DeviceInfo(
+            identifiers={(DOMAIN, f"{self._system_id}_{self._camera_id}")},
+            name=camera.name if camera else self._camera_name,
+            manufacturer="Milestone XProtect",
+            model=camera.model if camera else self._camera_model,
+            via_device=(DOMAIN, self._system_id),
+        )
 
     @property
     def available(self) -> bool:
@@ -95,6 +105,17 @@ class XProtectMotionSensor(_Base):
     _attr_device_class = BinarySensorDeviceClass.MOTION
 
     @property
+    def device_info(self) -> DeviceInfo:
+        camera = self._camera
+        return DeviceInfo(
+            identifiers={(DOMAIN, f"{self._system_id}_{self._camera_id}")},
+            name=camera.name if camera else self._camera_name,
+            manufacturer="Milestone XProtect",
+            model=camera.model if camera else self._camera_model,
+            via_device=(DOMAIN, self._system_id),
+        )
+
+    @property
     def available(self) -> bool:
         return super().available and self.coordinator.ws_connected
 
@@ -110,6 +131,17 @@ class XProtectOnlineSensor(_Base):
     _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
 
     @property
+    def device_info(self) -> DeviceInfo:
+        camera = self._camera
+        return DeviceInfo(
+            identifiers={(DOMAIN, f"{self._system_id}_{self._camera_id}")},
+            name=camera.name if camera else self._camera_name,
+            manufacturer="Milestone XProtect",
+            model=camera.model if camera else self._camera_model,
+            via_device=(DOMAIN, self._system_id),
+        )
+
+    @property
     def available(self) -> bool:
         return super().available and self.coordinator.ws_connected
 
@@ -123,6 +155,16 @@ class XProtectAlarmSensor(_Base):
     _suffix = "alarm"
     _attr_name = "Alarm"
     _attr_device_class = BinarySensorDeviceClass.PROBLEM
+
+    @property
+    def available(self) -> bool:
+        # Unavailable when Alarm Manager support disappears or the
+        # alarms endpoint errors; never a stale alarm state.
+        return (
+            super().available
+            and self.coordinator.alarms_supported is True
+            and self.coordinator.alarms_error is None
+        )
 
     @property
     def is_on(self) -> bool | None:
