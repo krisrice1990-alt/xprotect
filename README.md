@@ -226,3 +226,5 @@ events/state, Alarms REST API for active alarms, Configuration REST
 tasks for PTZ presets. Event types are discovered from your system
 by name — no hardcoded IDs. Credentials are stored only in the
 Home Assistant config entry.
+
+[Support via PayPal](https://paypal.me/ricearoni420)
