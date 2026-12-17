@@ -227,4 +227,6 @@ tasks for PTZ presets. Event types are discovered from your system
 by name — no hardcoded IDs. Credentials are stored only in the
 Home Assistant config entry.
 
-[Support via PayPal](https://paypal.me/ricearoni420)
+## Support
+
+- Donate: [PayPal](https://paypal.me/ricearoni420)
