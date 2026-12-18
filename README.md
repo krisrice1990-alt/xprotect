@@ -2,6 +2,7 @@
 
 <!-- ha-marketplace:exclude-start -->
 [![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=krisrice1990-alt&repository=xprotect-connect&category=integration)
+[![Downloads](https://img.shields.io/github/downloads/krisrice1990-alt/xprotect-connect/total.svg)](https://github.com/krisrice1990-alt/xprotect-connect/releases)
 <!-- ha-marketplace:exclude-end -->
 
 Home Assistant integration for Milestone XProtect: camera motion,
