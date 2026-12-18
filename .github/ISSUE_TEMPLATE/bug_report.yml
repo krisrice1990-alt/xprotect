@@ -1,5 +1,5 @@
 name: Bug report
-description: Something is not working with XProtect Connect
+description: Something is not working with XProtect
 title: "[Bug]: "
 labels: ["bug"]
 body:
@@ -9,7 +9,7 @@ body:
         Thanks for reporting. Two files make almost every report fixable:
 
         1. **Debug log** — in Home Assistant: **Settings → Devices & services →
-           XProtect Connect**, open the three-dot menu, tap **Enable debug
+           XProtect**, open the three-dot menu, tap **Enable debug
            logging**, make the problem happen, then **Disable debug logging**
            and download the log file Home Assistant offers.
         2. **Diagnostics** — same three-dot menu → **Download diagnostics**.
@@ -50,7 +50,7 @@ body:
   - type: input
     id: integration_version
     attributes:
-      label: XProtect Connect version
+      label: XProtect version
       placeholder: "0.1.1"
     validations:
       required: true

@@ -57,7 +57,7 @@
           "motion_off_delay": "Motion off delay if no stop event (seconds)",
           "scan_interval": "Camera list refresh (seconds)"
         },
-        "title": "XProtect Connect options"
+        "title": "XProtect options"
       }
     }
   }

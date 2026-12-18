@@ -1,4 +1,4 @@
-"""API Gateway client for XProtect Connect.
+"""API Gateway client for XProtect.
 
 Auth: OAuth2 password grant against the XProtect identity provider
 (POST /idp/connect/token, client_id=GrantValidatorClient, basic user),

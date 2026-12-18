@@ -1,4 +1,4 @@
-"""Config flow for XProtect Connect."""
+"""Config flow for XProtect."""
 
 from __future__ import annotations
 

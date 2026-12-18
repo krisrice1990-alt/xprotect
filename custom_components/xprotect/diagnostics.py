@@ -1,6 +1,6 @@
-"""Diagnostics download for XProtect Connect.
+"""Diagnostics download for XProtect.
 
-Settings -> Devices & services -> XProtect Connect -> three-dot menu
+Settings -> Devices & services -> XProtect -> three-dot menu
 -> Download diagnostics. Host, username and password are always
 redacted, including inside error text. Pure payload builder so
 redaction is unit-testable without Home Assistant.

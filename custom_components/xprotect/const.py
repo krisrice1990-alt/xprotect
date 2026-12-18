@@ -1,4 +1,4 @@
-"""Constants for XProtect Connect."""
+"""Constants for XProtect."""
 
 DOMAIN = "xprotect"
 VERSION = "0.1.1"

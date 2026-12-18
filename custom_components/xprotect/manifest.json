@@ -1,6 +1,6 @@
 {
   "domain": "xprotect",
-  "name": "XProtect Connect",
+  "name": "XProtect",
   "categories": [
     "security_safety.cameras",
     "security_safety.alarm_systems"
@@ -17,5 +17,5 @@
   "iot_class": "local_push",
   "issue_tracker": "https://github.com/krisrice1990-alt/xprotect/issues",
   "requirements": [],
-  "version": "0.1.2"
+  "version": "0.1.3"
 }

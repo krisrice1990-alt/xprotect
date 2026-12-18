@@ -1,4 +1,4 @@
-"""XProtect Connect: Milestone XProtect events/status in Home Assistant.
+"""XProtect: Milestone XProtect events/status in Home Assistant.
 
 Local API Gateway only. No cloud, no camera stream/snapshot in v1.
 Not affiliated with Milestone Systems.
@@ -231,7 +231,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     coordinator.start_websocket()
     _async_register_services(hass)
     _LOGGER.debug(
-        "Set up XProtect Connect %s: %d cameras, alarms_supported=%s",
+        "Set up XProtect %s: %d cameras, alarms_supported=%s",
         entry.title,
         len(coordinator.data or {}),
         coordinator.alarms_supported,
@@ -281,7 +281,7 @@ def _async_register_services(hass: HomeAssistant) -> None:
                 matches.append((entry, coordinator))
         if not matches:
             raise HomeAssistantError(
-                f"Camera {camera_id} not found in any XProtect Connect entry"
+                f"Camera {camera_id} not found in any XProtect entry"
             )
         if len(matches) > 1:
             raise HomeAssistantError(

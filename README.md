@@ -1,6 +1,6 @@
 <img src="custom_components/xprotect/brand/logo.png" alt="XProtect" width="520">
 
-# XProtect Connect
+# XProtect
 
 <!-- ha-marketplace:exclude-start -->
 [![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=krisrice1990-alt&repository=xprotect&category=integration)
@@ -80,9 +80,9 @@ on the issue tracker is the most useful thing you can send.
    three-dot menu → **Custom repositories**.
 2. Add `https://github.com/krisrice1990-alt/xprotect`,
    category **Integration**.
-3. Install **XProtect Connect**, then restart Home Assistant.
+3. Install **XProtect**, then restart Home Assistant.
 4. **Settings → Devices & services → Add integration →
-   XProtect Connect**.
+   XProtect**.
 
 ### Manual
 
@@ -99,7 +99,7 @@ on the issue tracker is the most useful thing you can send.
 ## Setup
 
 1. **Settings → Devices & services → Add integration →
-   XProtect Connect**.
+   XProtect**.
 2. Enter the bare API Gateway host/IP (usually the management
    server; no `https://`, path, or port in the Host field — IPv6 may
    be bare or bracketed), port (443 for HTTPS; your gateway may use
@@ -163,7 +163,7 @@ automation:
 
 ## PTZ presets
 
-Developer tools → Actions → **XProtect Connect: Go to PTZ preset**,
+Developer tools → Actions → **XProtect: Go to PTZ preset**,
 with the camera's XProtect ID (`camera_id` in diagnostics) and the
 preset name (or ID) as defined in XProtect. If the same camera ID
 exists in multiple entries, also pass `config_entry_id`.
@@ -171,7 +171,7 @@ Needs XProtect 2024 R2+ and a PTZ camera.
 
 ## Something wrong? Get debug logs in 1 minute
 
-1. **Settings → Devices & services → XProtect Connect**
+1. **Settings → Devices & services → XProtect**
 2. Three-dot menu → **Enable debug logging**
 3. Make the problem happen (walk in front of a camera, wait a
    minute or two)

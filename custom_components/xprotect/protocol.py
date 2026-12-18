@@ -1,4 +1,4 @@
-"""Pure parsing / state logic for XProtect Connect.
+"""Pure parsing / state logic for XProtect.
 
 No Home Assistant imports, no network: everything here is unit-testable
 offline against fixtures shaped like the documented Milestone payloads.
