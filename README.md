@@ -1,3 +1,5 @@
+<img src="custom_components/xprotect/brand/logo.png" alt="XProtect" width="520">
+
 # XProtect Connect
 
 <!-- ha-marketplace:exclude-start -->
