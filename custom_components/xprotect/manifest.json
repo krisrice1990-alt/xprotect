@@ -12,10 +12,10 @@
   "connectivity": [
     "network"
   ],
-  "documentation": "https://github.com/krisrice1990-alt/xprotect-connect",
+  "documentation": "https://github.com/krisrice1990-alt/xprotect",
   "integration_type": "hub",
   "iot_class": "local_push",
-  "issue_tracker": "https://github.com/krisrice1990-alt/xprotect-connect/issues",
+  "issue_tracker": "https://github.com/krisrice1990-alt/xprotect/issues",
   "requirements": [],
   "version": "0.1.1"
 }

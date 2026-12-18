@@ -1,8 +1,8 @@
 # XProtect Connect
 
 <!-- ha-marketplace:exclude-start -->
-[![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=krisrice1990-alt&repository=xprotect-connect&category=integration)
-[![Downloads](https://img.shields.io/github/downloads/krisrice1990-alt/xprotect-connect/total.svg)](https://github.com/krisrice1990-alt/xprotect-connect/releases)
+[![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=krisrice1990-alt&repository=xprotect&category=integration)
+[![Downloads](https://img.shields.io/github/downloads/krisrice1990-alt/xprotect/total.svg)](https://github.com/krisrice1990-alt/xprotect/releases)
 <!-- ha-marketplace:exclude-end -->
 
 Home Assistant integration for Milestone XProtect: camera motion,
@@ -76,7 +76,7 @@ on the issue tracker is the most useful thing you can send.
 
 1. In Home Assistant, open **Settings → Marketplace**, then the
    three-dot menu → **Custom repositories**.
-2. Add `https://github.com/krisrice1990-alt/xprotect-connect`,
+2. Add `https://github.com/krisrice1990-alt/xprotect`,
    category **Integration**.
 3. Install **XProtect Connect**, then restart Home Assistant.
 4. **Settings → Devices & services → Add integration →
