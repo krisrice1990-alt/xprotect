@@ -23,7 +23,7 @@ except ImportError:  # pragma: no cover - offline tests stub the session
     aiohttp = None  # type: ignore[assignment]
 
 try:
-    from .const import MAX_RESPONSE_BYTES, REQUEST_TIMEOUT, TOKEN_SAFETY_MARGIN, WS_COMMAND_TIMEOUT
+    from .const import DEVICE_ENDPOINTS, MAX_RESPONSE_BYTES, REQUEST_TIMEOUT, TOKEN_SAFETY_MARGIN, WS_COMMAND_TIMEOUT
     from .protocol import (
         alarm_status_kind,
         canonical_host,
@@ -32,6 +32,11 @@ try:
         command_response,
         normalize_id,
         parse_alarm_counts,
+        parse_alarms,
+        parse_devices,
+        parse_named_items,
+        parse_ptz_position,
+        parse_user_defined_events,
         parse_cameras,
         parse_event_types,
         parse_site_id,
@@ -40,7 +45,7 @@ try:
         url_host,
     )
 except ImportError:  # pragma: no cover - standalone tests
-    from const import MAX_RESPONSE_BYTES, REQUEST_TIMEOUT, TOKEN_SAFETY_MARGIN, WS_COMMAND_TIMEOUT  # type: ignore
+    from const import DEVICE_ENDPOINTS, MAX_RESPONSE_BYTES, REQUEST_TIMEOUT, TOKEN_SAFETY_MARGIN, WS_COMMAND_TIMEOUT  # type: ignore
     from protocol import (  # type: ignore
         alarm_status_kind,
         canonical_host,
@@ -49,6 +54,11 @@ except ImportError:  # pragma: no cover - standalone tests
         command_response,
         normalize_id,
         parse_alarm_counts,
+        parse_alarms,
+        parse_devices,
+        parse_named_items,
+        parse_ptz_position,
+        parse_user_defined_events,
         parse_cameras,
         parse_event_types,
         parse_site_id,
@@ -304,7 +314,12 @@ class XProtectClient:
             return self._token
 
     async def _request(
-        self, method: str, path: str, *, params: dict | None = None
+        self,
+        method: str,
+        path: str,
+        *,
+        params: dict | None = None,
+        json_body: Any = None,
     ) -> tuple[int, Any]:
         """One request, one 401 retry with a fresh token. No redirects."""
         for attempt in (0, 1):
@@ -318,6 +333,7 @@ class XProtectClient:
                         "Content-Type": "application/json; charset=utf-8",
                     },
                     params=params,
+                    json=json_body,
                     ssl=self.ssl_option,
                     timeout=self._timeout,
                     allow_redirects=False,
@@ -422,6 +438,434 @@ class XProtectClient:
                 f"PTZ Goto task returned HTTP {status} "
                 "(needs XProtect 2024 R2+)"
             )
+
+    # -- generic device discovery -------------------------------------
+    async def async_devices(self, resource_type: str):
+        """(supported, devices) for one channel type; 404/405/501 = absent."""
+        endpoint = DEVICE_ENDPOINTS.get(resource_type, resource_type)
+        status, payload = await self._request(
+            "GET", f"/api/rest/v1/{endpoint}"
+        )
+        if status in (404, 405, 501):
+            return False, []
+        if status != 200:
+            raise XProtectGatewayError(
+                f"{resource_type} endpoint returned HTTP {status}"
+            )
+        if collection_items(payload) is None:
+            raise XProtectGatewayError(
+                f"{resource_type} endpoint returned a malformed list"
+            )
+        return True, parse_devices(payload, resource_type)
+
+    async def async_named_collection(self, resource: str):
+        """(supported, [{id, name}]) for hardware/recordingServers/sites..."""
+        status, payload = await self._request("GET", f"/api/rest/v1/{resource}")
+        if status in (404, 405, 501):
+            return False, []
+        if status != 200:
+            raise XProtectGatewayError(
+                f"{resource} endpoint returned HTTP {status}"
+            )
+        if collection_items(payload) is None:
+            raise XProtectGatewayError(
+                f"{resource} endpoint returned a malformed list"
+            )
+        return True, parse_named_items(payload)
+
+    async def async_output_task(self, output_id: str, task: str) -> None:
+        """Activate / Deactivate / Trigger an output (2024 R2+)."""
+        if task not in ("Activate", "Deactivate", "Trigger"):
+            raise XProtectGatewayError(f"unknown output task {task!r}")
+        status, _ = await self._request(
+            "POST",
+            f"/api/rest/v1/outputs/{quote(str(output_id), safe='')}",
+            params={"task": task},
+        )
+        if status not in (200, 201, 202, 204):
+            raise XProtectGatewayError(
+                f"output {task} task returned HTTP {status} "
+                "(needs XProtect 2024 R2+)"
+            )
+
+    # -- PTZ absolute position ------------------------------------------
+    async def async_ptz_absolute_position(self, camera_id: str):
+        status, payload = await self._request(
+            "POST",
+            f"/api/rest/v1/cameras/{quote(str(camera_id), safe='')}",
+            params={"task": "GetPtzAbsolutePosition"},
+        )
+        if status not in (200, 201, 202):
+            raise XProtectGatewayError(
+                f"GetPtzAbsolutePosition returned HTTP {status} "
+                "(needs XProtect 2024 R2+)"
+            )
+        position = parse_ptz_position(payload)
+        if position is None:
+            raise XProtectGatewayError(
+                "GetPtzAbsolutePosition reply had no pan/tilt/zoom"
+            )
+        return position
+
+    async def async_set_ptz_absolute_position(
+        self,
+        camera_id: str,
+        pan: float,
+        tilt: float,
+        zoom: float,
+        speed: float | None = None,
+        allow_repeats: bool = True,
+    ) -> None:
+        status, _ = await self._request(
+            "POST",
+            f"/api/rest/v1/cameras/{quote(str(camera_id), safe='')}",
+            params={"task": "SetPtzAbsolutePosition"},
+            json_body={
+                "pan": pan,
+                "tilt": tilt,
+                "zoom": zoom,
+                **({"speed": speed} if speed is not None else {}),
+                "allowRepeats": allow_repeats,
+            },
+        )
+        if status not in (200, 201, 202, 204):
+            raise XProtectGatewayError(
+                f"SetPtzAbsolutePosition returned HTTP {status} "
+                "(needs XProtect 2024 R2+)"
+            )
+
+    # -- user-defined events / stored events ----------------------------
+    async def async_user_defined_events(self):
+        status, payload = await self._request(
+            "GET", "/api/rest/v1/userDefinedEvents"
+        )
+        if status in (404, 405, 501):
+            return False, []
+        if status != 200:
+            raise XProtectGatewayError(
+                f"userDefinedEvents endpoint returned HTTP {status}"
+            )
+        if collection_items(payload) is None:
+            raise XProtectGatewayError(
+                "userDefinedEvents endpoint returned a malformed list"
+            )
+        return True, parse_user_defined_events(payload)
+
+    async def async_trigger_event(self, event_type_id: str) -> None:
+        """Trigger a user-defined event (Events REST API)."""
+        status, _ = await self._request(
+            "POST",
+            "/api/rest/v1/events",
+            json_body={"type": str(event_type_id)},
+        )
+        if status not in (200, 201, 202, 204):
+            raise XProtectGatewayError(
+                f"trigger event returned HTTP {status} - check the "
+                "role may trigger this user-defined event"
+            )
+
+    async def async_stored_events(
+        self, *, page: int = 0, size: int = 10
+    ) -> list[dict[str, Any]]:
+        status, payload = await self._request(
+            "GET",
+            "/api/rest/v1/events",
+            params={
+                "page": page,
+                "size": size,
+                "include": "data",
+                "orderBy": "desc:'time'",
+            },
+        )
+        if status != 200:
+            raise XProtectGatewayError(
+                f"stored events returned HTTP {status}"
+            )
+        items = collection_items(payload)
+        if items is None:
+            raise XProtectGatewayError("stored events returned a malformed list")
+        return items
+
+    # -- alarms ----------------------------------------------------------
+    async def async_alarms(self):
+        """(supported, [alarm detail dicts])."""
+        status, payload = await self._request(
+            "GET", "/api/rest/v1/alarms", params={"page": 0, "size": 100}
+        )
+        kind = alarm_status_kind(status)
+        if kind == "unsupported":
+            self.last_alarm_error = None
+            return False, []
+        if kind != "supported":
+            self.last_alarm_error = f"alarms endpoint returned HTTP {status}"
+            return None, []
+        if collection_items(payload) is None:
+            self.last_alarm_error = "alarms endpoint returned a malformed list"
+            return None, []
+        self.last_alarm_error = None
+        return True, parse_alarms(payload)
+
+    async def async_alarm_states(self):
+        return await self.async_named_collection("alarmStates")
+
+    async def async_alarm_priorities(self):
+        return await self.async_named_collection("alarmPriorities")
+
+    async def async_update_alarm(
+        self,
+        alarm_id: str,
+        *,
+        state_id: str | None = None,
+        priority_id: str | None = None,
+        comment: str | None = None,
+        reason_for_closing: str | None = None,
+    ) -> None:
+        # The gateway requires all five fields; null means unchanged for
+        # assignedTo, and callers fill state/priority from the current alarm
+        # when only one of them is changing.
+        body: dict[str, Any] = {
+            "state": state_id,
+            "priority": priority_id,
+            "comment": comment,
+            "assignedTo.displayName": None,
+            "reasonForClosing": reason_for_closing,
+        }
+        if not body:
+            raise XProtectGatewayError("nothing to update on the alarm")
+        status, _ = await self._request(
+            "PATCH",
+            f"/api/rest/v1/alarms/{quote(str(alarm_id), safe='')}",
+            json_body=body,
+        )
+        if status not in (200, 201, 202, 204):
+            raise XProtectGatewayError(
+                f"update alarm returned HTTP {status} "
+                "(alarms need Express+ with Alarm Manager)"
+            )
+
+    async def async_trigger_alarm(
+        self, *, name: str, message: str, source_id: str
+    ) -> dict[str, Any] | None:
+        status, payload = await self._request(
+            "POST",
+            "/api/rest/v1/alarms",
+            json_body={"name": name, "message": message, "source": source_id},
+        )
+        if status not in (200, 201, 202):
+            raise XProtectGatewayError(
+                f"trigger alarm returned HTTP {status} "
+                "(alarms need Express+ with Alarm Manager)"
+            )
+        if isinstance(payload, dict) and isinstance(payload.get("data"), dict):
+            return payload["data"]
+        return None
+
+    # -- bookmarks / evidence locks --------------------------------------
+    async def async_create_bookmark(
+        self,
+        *,
+        camera_id: str,
+        header: str,
+        description: str | None,
+        time_begin: str,
+        time_triggered: str,
+        time_end: str,
+        reference: str | None = None,
+    ) -> None:
+        body: dict[str, Any] = {
+            "header": header,
+            "timeBegin": time_begin,
+            "timeTriggered": time_triggered,
+            "timeEnd": time_end,
+            "devicePath": {"type": "cameras", "id": str(camera_id)},
+        }
+        if description:
+            body["description"] = description
+        if reference:
+            body["reference"] = reference
+        status, _ = await self._request(
+            "POST", "/api/rest/v1/bookmarks", json_body=body
+        )
+        if status not in (200, 201, 202, 204):
+            raise XProtectGatewayError(
+                f"create bookmark returned HTTP {status} "
+                "(bookmarks need XProtect Professional+ or above, "
+                "2024 R2+)"
+            )
+
+    async def async_create_evidence_lock(
+        self,
+        *,
+        camera_id: str,
+        header: str,
+        description: str | None,
+        start_time: str,
+        tag_time: str,
+        end_time: str,
+        retention_expire: str | None = None,
+        reference: str | None = None,
+    ) -> None:
+        body: dict[str, Any] = {
+            "header": header,
+            "startTime": start_time,
+            "tagTime": tag_time,
+            "endTime": end_time,
+            "devicePaths": [{"type": "cameras", "id": str(camera_id)}],
+        }
+        if description:
+            body["description"] = description
+        if reference:
+            body["reference"] = reference
+        if retention_expire:
+            body["retentionExpire"] = retention_expire
+        status, _ = await self._request(
+            "POST", "/api/rest/v1/evidenceLocks", json_body=body
+        )
+        if status not in (200, 201, 202, 204):
+            raise XProtectGatewayError(
+                f"create evidence lock returned HTTP {status} "
+                "(evidence locks need XProtect Corporate, 2024 R2+)"
+            )
+
+    async def async_camera_snapshot(
+        self, camera_id: str, width: int | None = None, height: int | None = None
+    ) -> bytes | None:
+        """Live JPEG via the JpegGetLive camera task (XProtect 2025 R1+).
+
+        None on older gateways or any failure. The exact response envelope
+        is not fully documented, so raw JPEG bytes and base64 JSON forms
+        are both accepted; nothing is faked when neither appears.
+        """
+        import base64
+
+        body: dict[str, Any] = {}
+        if width:
+            body["width"] = width
+        if height:
+            body["height"] = height
+        try:
+            token = await self.async_token()
+            async with self._session.post(
+                f"{self.base_url}/api/rest/v1/cameras/{camera_id}",
+                params={"task": "JpegGetLive"},
+                json=body or None,
+                headers={
+                    "Authorization": f"Bearer {token}",
+                    "Content-Type": "application/json",
+                },
+                ssl=self.ssl_option,
+                timeout=self._timeout,
+                allow_redirects=False,
+            ) as resp:
+                if resp.status >= 400:
+                    return None
+                raw = await resp.read()
+        except Exception:  # snapshot is best-effort; tile keeps WebRTC
+            return None
+        if raw[:2] == b"\xff\xd8":  # JPEG magic
+            return raw
+        try:
+            payload = json.loads(raw)
+        except (ValueError, UnicodeDecodeError):
+            return None
+        data = payload.get("data", payload) if isinstance(payload, dict) else {}
+        if isinstance(data, dict):
+            for key in ("image", "content", "jpeg", "bytes", "data"):
+                value = data.get(key)
+                if isinstance(value, str) and value:
+                    try:
+                        decoded = base64.b64decode(value)
+                    except ValueError:
+                        continue
+                    if decoded[:2] == b"\xff\xd8":
+                        return decoded
+        return None
+
+    # -- WebRTC signaling (gateway is the offerer) -----------------------
+    async def async_webrtc_create_session(
+        self,
+        device_id: str,
+        *,
+        include_audio: bool = True,
+        playback_time: str | None = None,
+        skip_gaps: bool = True,
+        speed: float | None = None,
+    ) -> tuple[str, str]:
+        """Returns (session_id, offer_sdp)."""
+        body: dict[str, Any] = {
+            "deviceId": str(device_id),
+            "includeAudio": include_audio,
+            "iceServers": [],
+        }
+        if playback_time:
+            node: dict[str, Any] = {
+                "playbackTime": playback_time,
+                "skipGaps": skip_gaps,
+            }
+            if speed:
+                node["speed"] = speed
+            body["playbackTimeNode"] = node
+        status, payload = await self._request(
+            "POST", "/api/rest/v1/webRTC/session", json_body=body
+        )
+        if status not in (200, 201) or not isinstance(payload, dict):
+            raise XProtectGatewayError(
+                f"WebRTC session create returned HTTP {status} "
+                "(needs an H.264 camera; audio needs 2025 R2+)"
+            )
+        data = payload.get("data") if isinstance(payload.get("data"), dict) else payload
+        session_id = data.get("sessionId")
+        offer = data.get("offerSDP")
+        if not session_id or not offer:
+            raise XProtectGatewayError(
+                "WebRTC session reply had no sessionId/offerSDP"
+            )
+        return str(session_id), str(offer)
+
+    async def async_webrtc_send_answer(
+        self, session_id: str, answer_sdp: str
+    ) -> None:
+        status, _ = await self._request(
+            "PATCH",
+            f"/api/rest/v1/webRTC/session/{quote(str(session_id), safe='')}",
+            json_body={"answerSDP": answer_sdp},
+        )
+        if status not in (200, 201, 202, 204):
+            raise XProtectGatewayError(
+                f"WebRTC answer returned HTTP {status}"
+            )
+
+    async def async_webrtc_send_candidates(
+        self, session_id: str, candidates: list[str]
+    ) -> None:
+        if not candidates:
+            return
+        status, _ = await self._request(
+            "POST",
+            f"/api/rest/v1/webRTC/iceCandidates/{quote(str(session_id), safe='')}",
+            json_body={"candidates": candidates},
+        )
+        if status not in (200, 201, 202, 204):
+            raise XProtectGatewayError(
+                f"WebRTC ICE candidates returned HTTP {status}"
+            )
+
+    async def async_webrtc_get_candidates(
+        self, session_id: str
+    ) -> list[str]:
+        status, payload = await self._request(
+            "GET",
+            f"/api/rest/v1/webRTC/iceCandidates/{quote(str(session_id), safe='')}",
+        )
+        if status != 200 or not isinstance(payload, dict):
+            raise XProtectGatewayError(
+                f"WebRTC ICE candidate poll returned HTTP {status}"
+            )
+        data = payload.get("data") if isinstance(payload.get("data"), dict) else payload
+        candidates = data.get("candidates") if isinstance(data, dict) else None
+        if not isinstance(candidates, list):
+            return []
+        return [str(c) for c in candidates if c]
 
     async def async_validate_websocket(
         self, event_types: dict[str, dict[str, str]] | None = None

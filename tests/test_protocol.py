@@ -118,7 +118,7 @@ class TestAlarmsAndBackoff(unittest.TestCase):
         self.assertIsNone(p.scrub(None, ["x"]))
     def test_subscription(self):
         filters = p.subscription_filters()
-        self.assertEqual(filters[0]["resourceTypes"], ["cameras"])
+        self.assertEqual(filters[0]["resourceTypes"], ["cameras", "microphones", "speakers", "metadata", "inputs", "outputs"])
 
 if __name__ == "__main__":
     unittest.main()

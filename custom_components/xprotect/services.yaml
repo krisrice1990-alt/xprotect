@@ -20,3 +20,303 @@ goto_ptz_preset:
       required: false
       selector:
         text:
+set_ptz_absolute_position:
+  name: Set PTZ absolute position
+  description: Move a PTZ camera to absolute pan/tilt/zoom coordinates (needs XProtect 2024 R2 or newer).
+  fields:
+    camera_id:
+      name: Camera ID
+      required: true
+      selector:
+        text:
+    pan:
+      name: Pan
+      description: Absolute pan value, typically -1 to 1.
+      required: true
+      selector:
+        number:
+          min: -1
+          max: 1
+          step: 0.01
+          mode: box
+    tilt:
+      name: Tilt
+      description: Absolute tilt value, typically -1 to 1.
+      required: true
+      selector:
+        number:
+          min: -1
+          max: 1
+          step: 0.01
+          mode: box
+    zoom:
+      name: Zoom
+      description: Absolute zoom value, typically 0 to 1.
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 1
+          step: 0.01
+          mode: box
+    config_entry_id:
+      name: Config entry ID
+      required: false
+      selector:
+        text:
+get_ptz_absolute_position:
+  name: Get PTZ absolute position
+  description: Read a PTZ camera's absolute pan/tilt/zoom coordinates (needs XProtect 2024 R2 or newer).
+  fields:
+    camera_id:
+      name: Camera ID
+      required: true
+      selector:
+        text:
+    config_entry_id:
+      name: Config entry ID
+      required: false
+      selector:
+        text:
+trigger_user_defined_event:
+  name: Trigger user-defined event
+  description: Trigger a user-defined event in XProtect, running its rules.
+  fields:
+    event:
+      name: Event
+      description: User-defined event name as defined in XProtect, or its ID.
+      required: true
+      selector:
+        text:
+    config_entry_id:
+      name: Config entry ID
+      required: false
+      selector:
+        text:
+get_stored_events:
+  name: Get stored events
+  description: Retrieve stored events from XProtect, newest first.
+  fields:
+    page:
+      name: Page
+      required: false
+      selector:
+        number:
+          min: 0
+          mode: box
+    size:
+      name: Size
+      description: Number of events per page.
+      required: false
+      selector:
+        number:
+          min: 1
+          max: 100
+          mode: box
+    config_entry_id:
+      name: Config entry ID
+      required: false
+      selector:
+        text:
+acknowledge_alarm:
+  name: Acknowledge alarm
+  description: Set an alarm to the In progress state (needs Alarm Manager, Express+ or above).
+  fields:
+    alarm_id:
+      name: Alarm ID
+      description: Alarm ID, shown in the Last alarm sensor attributes.
+      required: true
+      selector:
+        text:
+    comment:
+      name: Comment
+      required: false
+      selector:
+        text:
+    config_entry_id:
+      name: Config entry ID
+      required: false
+      selector:
+        text:
+close_alarm:
+  name: Close alarm
+  description: Set an alarm to the Closed state (needs Alarm Manager, Express+ or above).
+  fields:
+    alarm_id:
+      name: Alarm ID
+      required: true
+      selector:
+        text:
+    comment:
+      name: Comment
+      required: false
+      selector:
+        text:
+    reason_for_closing:
+      name: Reason for closing
+      required: false
+      selector:
+        text:
+    config_entry_id:
+      name: Config entry ID
+      required: false
+      selector:
+        text:
+update_alarm:
+  name: Update alarm
+  description: Change an alarm's state and/or priority by name or ID (needs Alarm Manager, Express+ or above).
+  fields:
+    alarm_id:
+      name: Alarm ID
+      required: true
+      selector:
+        text:
+    state:
+      name: State
+      description: Alarm state name as defined in XProtect, or its ID.
+      required: false
+      selector:
+        text:
+    priority:
+      name: Priority
+      description: Alarm priority name as defined in XProtect, or its ID.
+      required: false
+      selector:
+        text:
+    comment:
+      name: Comment
+      required: false
+      selector:
+        text:
+    reason_for_closing:
+      name: Reason for closing
+      required: false
+      selector:
+        text:
+    config_entry_id:
+      name: Config entry ID
+      required: false
+      selector:
+        text:
+trigger_alarm:
+  name: Trigger alarm
+  description: Create a new alarm on a camera (needs Alarm Manager, Express+ or above).
+  fields:
+    camera_id:
+      name: Camera ID
+      required: true
+      selector:
+        text:
+    name:
+      name: Name
+      required: true
+      selector:
+        text:
+    message:
+      name: Message
+      required: false
+      selector:
+        text:
+    config_entry_id:
+      name: Config entry ID
+      required: false
+      selector:
+        text:
+create_bookmark:
+  name: Create bookmark
+  description: Create a bookmark on a camera's recording (needs XProtect Professional+ or above, 2024 R2+).
+  fields:
+    camera_id:
+      name: Camera ID
+      required: true
+      selector:
+        text:
+    header:
+      name: Header
+      required: true
+      selector:
+        text:
+    description:
+      name: Description
+      required: false
+      selector:
+        text:
+    time_triggered:
+      name: Trigger time
+      required: true
+      selector:
+        datetime:
+    time_begin:
+      name: Begin time
+      description: Optional. Defaults to the trigger time.
+      required: false
+      selector:
+        datetime:
+    time_end:
+      name: End time
+      description: Optional. Defaults to the trigger time.
+      required: false
+      selector:
+        datetime:
+    reference:
+      name: Reference
+      required: false
+      selector:
+        text:
+    config_entry_id:
+      name: Config entry ID
+      required: false
+      selector:
+        text:
+create_evidence_lock:
+  name: Create evidence lock
+  description: Protect a recording interval from deletion (needs XProtect Corporate, 2024 R2+).
+  fields:
+    camera_id:
+      name: Camera ID
+      required: true
+      selector:
+        text:
+    header:
+      name: Header
+      required: true
+      selector:
+        text:
+    description:
+      name: Description
+      required: false
+      selector:
+        text:
+    tag_time:
+      name: Tag time
+      required: true
+      selector:
+        datetime:
+    start_time:
+      name: Start time
+      description: Optional. Defaults to the tag time.
+      required: false
+      selector:
+        datetime:
+    end_time:
+      name: End time
+      description: Optional. Defaults to the tag time.
+      required: false
+      selector:
+        datetime:
+    retention_expire:
+      name: Retention expiry
+      description: Optional. When the evidence lock itself expires.
+      required: false
+      selector:
+        datetime:
+    reference:
+      name: Reference
+      required: false
+      selector:
+        text:
+    config_entry_id:
+      name: Config entry ID
+      required: false
+      selector:
+        text:

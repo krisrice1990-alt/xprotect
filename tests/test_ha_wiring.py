@@ -13,6 +13,11 @@ def mod(name, **attrs):
 
 class Platform(enum.Enum):
     BINARY_SENSOR = "binary_sensor"
+    BUTTON = "button"
+    CAMERA = "camera"
+    SELECT = "select"
+    SENSOR = "sensor"
+    SWITCH = "switch"
 
 class ConfigEntry:
     def __init__(self, entry_id="entry1", data=None, options=None, unique_id=None, version=2, title="XProtect"):
@@ -75,11 +80,15 @@ vol = mod("voluptuous")
 vol.Schema = lambda schema: schema
 vol.Required = lambda key, default=None: key
 vol.Optional = lambda key, default=None: key
+vol.Coerce = lambda typ: typ
 
 ha = mod("homeassistant"); ha.__path__ = []
 mod("homeassistant.config_entries", ConfigEntry=ConfigEntry, ConfigFlow=ConfigFlow, OptionsFlow=OptionsFlow)
 mod("homeassistant.const", Platform=Platform)
-mod("homeassistant.core", HomeAssistant=HomeAssistant, ServiceCall=ServiceCall, callback=lambda f: f)
+class SupportsResponse(enum.Enum):
+    NONE = "none"; OPTIONAL = "optional"; ONLY = "only"
+mod("homeassistant.core", HomeAssistant=HomeAssistant, ServiceCall=ServiceCall, callback=lambda f: f,
+    SupportsResponse=SupportsResponse)
 mod("homeassistant.exceptions", HomeAssistantError=HomeAssistantError,
     ConfigEntryError=ConfigEntryError, ConfigEntryAuthFailed=ConfigEntryAuthFailed)
 mod("homeassistant.data_entry_flow", FlowResult=FlowResult)
@@ -87,7 +96,7 @@ components = mod("homeassistant.components"); components.__path__ = []
 mod("homeassistant.components.binary_sensor",
     BinarySensorDeviceClass=BinarySensorDeviceClass, BinarySensorEntity=BinarySensorEntity)
 helpers = mod("homeassistant.helpers"); helpers.__path__ = []
-mod("homeassistant.helpers.config_validation", string=str)
+mod("homeassistant.helpers.config_validation", string=str, datetime=lambda v: v)
 mod("homeassistant.helpers.aiohttp_client", async_get_clientsession=lambda hass: hass.session)
 mod("homeassistant.helpers.device_registry", async_get=lambda hass: hass.device_registry,
     DeviceInfo=dict)
@@ -142,7 +151,7 @@ class FakeConfigEntries:
 class FakeServices:
     def __init__(self): self.handlers = {}
     def has_service(self, domain, service): return (domain, service) in self.handlers
-    def async_register(self, domain, service, handler, schema=None):
+    def async_register(self, domain, service, handler, schema=None, supports_response=None):
         self.handlers[(domain, service)] = handler
     def async_remove(self, domain, service): self.handlers.pop((domain, service), None)
 
@@ -182,6 +191,20 @@ class FakeClient:
         supported, counts = self.alarm_result
         self.last_alarm_error = "alarms endpoint returned HTTP 403" if supported is None else None
         return supported, counts
+    async def async_devices(self, resource):
+        return True, []
+    async def async_named_collection(self, resource):
+        return True, []
+    async def async_user_defined_events(self):
+        return True, []
+    async def async_ptz_presets(self, camera_id):
+        raise api.XProtectGatewayError("no PTZ")
+    async def async_alarms(self):
+        supported, counts = self.alarm_result
+        self.last_alarm_error = "alarms endpoint returned HTTP 403" if supported is None else None
+        alarms = [{"id": f"a{i}", "state": "new", "source_id": cam}
+                  for cam, n in counts.items() for i in range(n)]
+        return supported, alarms
     async def async_token(self, force=False): return "tok"
 
 def make_coordinator(hass=None, entry=None, client=None, session=None):
@@ -225,11 +248,13 @@ class TestBinaryWiring(unittest.TestCase):
         coord.alarms_supported = False
         added = []
         self.run_async(binary.async_setup_entry(FakeHass(), entry, added.extend))
-        self.assertEqual(len(added), 2)
-        self.assertTrue(all(e._attr_unique_id.startswith("site:site-1_cam-1_") for e in added))
+        self.assertEqual(len(added), 5)
+        cam_entities = [e for e in added if "_cam-1_" in e._attr_unique_id]
+        self.assertEqual(len(cam_entities), 4)
+        self.assertTrue(all(e._attr_unique_id.startswith("site:site-1_cam-1_") for e in cam_entities))
         coord.alarms_supported = True
         coord._notify()
-        self.assertEqual(len(added), 3)
+        self.assertEqual(len(added), 6)
         alarm = added[-1]
         self.assertTrue(alarm.available)
         coord.alarms_supported = None; coord.alarms_error = "HTTP 403"

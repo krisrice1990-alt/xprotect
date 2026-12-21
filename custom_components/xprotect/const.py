@@ -1,7 +1,7 @@
 """Constants for XProtect."""
 
 DOMAIN = "xprotect"
-VERSION = "0.1.1"
+VERSION = "0.2.0"
 
 CONF_HOST = "host"
 CONF_PORT = "port"
@@ -22,6 +22,48 @@ WS_RECONNECT_MAX = 300
 
 EVENT_TYPE = "xprotect_event"
 SERVICE_GOTO_PTZ_PRESET = "goto_ptz_preset"
+SERVICE_SET_PTZ_ABSOLUTE_POSITION = "set_ptz_absolute_position"
+SERVICE_GET_PTZ_ABSOLUTE_POSITION = "get_ptz_absolute_position"
+SERVICE_TRIGGER_USER_DEFINED_EVENT = "trigger_user_defined_event"
+SERVICE_GET_STORED_EVENTS = "get_stored_events"
+SERVICE_ACKNOWLEDGE_ALARM = "acknowledge_alarm"
+SERVICE_CLOSE_ALARM = "close_alarm"
+SERVICE_UPDATE_ALARM = "update_alarm"
+SERVICE_TRIGGER_ALARM = "trigger_alarm"
+SERVICE_CREATE_BOOKMARK = "create_bookmark"
+SERVICE_CREATE_EVIDENCE_LOCK = "create_evidence_lock"
+ALL_SERVICES = (
+    SERVICE_GOTO_PTZ_PRESET,
+    SERVICE_SET_PTZ_ABSOLUTE_POSITION,
+    SERVICE_GET_PTZ_ABSOLUTE_POSITION,
+    SERVICE_TRIGGER_USER_DEFINED_EVENT,
+    SERVICE_GET_STORED_EVENTS,
+    SERVICE_ACKNOWLEDGE_ALARM,
+    SERVICE_CLOSE_ALARM,
+    SERVICE_UPDATE_ALARM,
+    SERVICE_TRIGGER_ALARM,
+    SERVICE_CREATE_BOOKMARK,
+    SERVICE_CREATE_EVIDENCE_LOCK,
+)
+# The six XProtect device channel types under a hardware unit.
+DEVICE_RESOURCE_TYPES = (
+    "cameras",
+    "microphones",
+    "speakers",
+    "metadata",
+    "inputs",
+    "outputs",
+)
+# Config REST collection names. Inputs are "inputEvents" in the API,
+# not "inputs" (verified against Milestone docs/forum, Dec 2026).
+DEVICE_ENDPOINTS = {
+    "cameras": "cameras",
+    "microphones": "microphones",
+    "speakers": "speakers",
+    "metadata": "metadata",
+    "inputs": "inputEvents",
+    "outputs": "outputs",
+}
 MAX_RESPONSE_BYTES = 5 * 1024 * 1024
 WS_COMMAND_TIMEOUT = 15
 WS_STABLE_SECONDS = 60

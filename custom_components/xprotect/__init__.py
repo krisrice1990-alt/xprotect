@@ -1,7 +1,6 @@
-"""XProtect: Milestone XProtect events/status in Home Assistant.
+"""XProtect: Milestone XProtect in Home Assistant.
 
-Local API Gateway only. No cloud, no camera stream/snapshot in v1.
-Not affiliated with Milestone Systems.
+Local API Gateway only. No cloud. Not affiliated with Milestone Systems.
 """
 
 from __future__ import annotations
@@ -11,7 +10,7 @@ import logging
 import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
 from homeassistant.exceptions import ConfigEntryError, HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
@@ -30,14 +29,32 @@ from .const import (
     CONF_VERIFY_SSL,
     DEFAULT_MOTION_OFF_DELAY,
     DEFAULT_SCAN_INTERVAL,
+    ALL_SERVICES,
     DOMAIN,
+    SERVICE_ACKNOWLEDGE_ALARM,
+    SERVICE_CLOSE_ALARM,
+    SERVICE_CREATE_BOOKMARK,
+    SERVICE_CREATE_EVIDENCE_LOCK,
+    SERVICE_GET_PTZ_ABSOLUTE_POSITION,
+    SERVICE_GET_STORED_EVENTS,
     SERVICE_GOTO_PTZ_PRESET,
+    SERVICE_SET_PTZ_ABSOLUTE_POSITION,
+    SERVICE_TRIGGER_ALARM,
+    SERVICE_TRIGGER_USER_DEFINED_EVENT,
+    SERVICE_UPDATE_ALARM,
 )
 from .coordinator import XProtectCoordinator
-from .protocol import canonical_host, normalize_id, system_identity
+from .protocol import canonical_host, normalize_id, resolve_named_id, system_identity
 
 _LOGGER = logging.getLogger(__name__)
-PLATFORMS = [Platform.BINARY_SENSOR]
+PLATFORMS = [
+    Platform.BINARY_SENSOR,
+    Platform.BUTTON,
+    Platform.CAMERA,
+    Platform.SELECT,
+    Platform.SENSOR,
+    Platform.SWITCH,
+]
 
 
 def _clamped_option(entry: ConfigEntry, key: str, default: int, low: int, high: int) -> int:
@@ -231,9 +248,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     coordinator.start_websocket()
     _async_register_services(hass)
     _LOGGER.debug(
-        "Set up XProtect %s: %d cameras, alarms_supported=%s",
+        "Set up XProtect %s: %d cameras, devices=%s, alarms_supported=%s",
         entry.title,
         len(coordinator.data or {}),
+        {k: len(v) for k, v in coordinator.devices.items()},
         coordinator.alarms_supported,
     )
     return True
@@ -255,11 +273,57 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             if other.entry_id != entry.entry_id
             and getattr(other, "runtime_data", None) is not None
         ]
-        if not remaining and hass.services.has_service(
-            DOMAIN, SERVICE_GOTO_PTZ_PRESET
-        ):
-            hass.services.async_remove(DOMAIN, SERVICE_GOTO_PTZ_PRESET)
+        if not remaining:
+            for service in ALL_SERVICES:
+                if hass.services.has_service(DOMAIN, service):
+                    hass.services.async_remove(DOMAIN, service)
     return unload_ok
+
+
+def _coordinators(hass: HomeAssistant, wanted_entry: str | None):
+    matches = []
+    for entry in hass.config_entries.async_entries(DOMAIN):
+        coordinator = getattr(entry, "runtime_data", None)
+        if coordinator is None:
+            continue
+        if wanted_entry and entry.entry_id != wanted_entry:
+            continue
+        matches.append((entry, coordinator))
+    return matches
+
+
+def _pick_coordinator(hass: HomeAssistant, call: ServiceCall, camera_id: str | None = None):
+    matches = _coordinators(hass, call.data.get("config_entry_id"))
+    if camera_id is not None:
+        matches = [
+            (entry, coordinator)
+            for entry, coordinator in matches
+            if camera_id in (coordinator.data or {})
+        ]
+        if not matches:
+            raise HomeAssistantError(
+                f"Camera {camera_id} not found in any XProtect entry"
+            )
+    if not matches:
+        raise HomeAssistantError("No XProtect entry is set up")
+    if len(matches) > 1:
+        raise HomeAssistantError(
+            "Multiple XProtect entries match; pass config_entry_id to choose one"
+        )
+    return matches[0][1]
+
+
+def _camera_id(call: ServiceCall) -> str:
+    return str(call.data["camera_id"]).strip().lower().strip("{}")
+
+
+def _iso(value) -> str:
+    """Service datetime field -> ISO 8601 UTC string."""
+    if hasattr(value, "isoformat"):
+        text = value.isoformat()
+    else:
+        text = str(value).strip()
+    return text.replace("+00:00", "Z")
 
 
 def _async_register_services(hass: HomeAssistant) -> None:
@@ -267,28 +331,9 @@ def _async_register_services(hass: HomeAssistant) -> None:
         return
 
     async def _goto_ptz_preset(call: ServiceCall) -> None:
-        camera_id = str(call.data["camera_id"]).strip().lower().strip("{}")
+        camera_id = _camera_id(call)
         preset = call.data["preset"]
-        wanted_entry = call.data.get("config_entry_id")
-        matches = []
-        for entry in hass.config_entries.async_entries(DOMAIN):
-            coordinator = getattr(entry, "runtime_data", None)
-            if coordinator is None:
-                continue
-            if wanted_entry and entry.entry_id != wanted_entry:
-                continue
-            if camera_id in (coordinator.data or {}):
-                matches.append((entry, coordinator))
-        if not matches:
-            raise HomeAssistantError(
-                f"Camera {camera_id} not found in any XProtect entry"
-            )
-        if len(matches) > 1:
-            raise HomeAssistantError(
-                "Camera ID exists in multiple XProtect entries; "
-                "pass config_entry_id to choose one"
-            )
-        _entry, coordinator = matches[0]
+        coordinator = _pick_coordinator(hass, call, camera_id)
         try:
             preset_id = preset
             presets = await coordinator.client.async_ptz_presets(camera_id)
@@ -301,15 +346,291 @@ def _async_register_services(hass: HomeAssistant) -> None:
         except XProtectError as err:
             raise HomeAssistantError(str(err)) from err
 
-    hass.services.async_register(
-        DOMAIN,
-        SERVICE_GOTO_PTZ_PRESET,
-        _goto_ptz_preset,
-        schema=vol.Schema(
-            {
-                vol.Required("camera_id"): cv.string,
-                vol.Required("preset"): cv.string,
-                vol.Optional("config_entry_id"): cv.string,
-            }
+    async def _set_ptz_absolute_position(call: ServiceCall) -> None:
+        camera_id = _camera_id(call)
+        coordinator = _pick_coordinator(hass, call, camera_id)
+        try:
+            await coordinator.client.async_set_ptz_absolute_position(
+                camera_id,
+                float(call.data["pan"]),
+                float(call.data["tilt"]),
+                float(call.data["zoom"]),
+            )
+        except XProtectError as err:
+            raise HomeAssistantError(str(err)) from err
+
+    async def _get_ptz_absolute_position(call: ServiceCall) -> dict:
+        camera_id = _camera_id(call)
+        coordinator = _pick_coordinator(hass, call, camera_id)
+        try:
+            return await coordinator.client.async_ptz_absolute_position(camera_id)
+        except XProtectError as err:
+            raise HomeAssistantError(str(err)) from err
+
+    async def _trigger_user_defined_event(call: ServiceCall) -> None:
+        coordinator = _pick_coordinator(hass, call)
+        wanted = str(call.data["event"])
+        event_id = resolve_named_id(coordinator.user_defined_events, wanted)
+        if event_id is None:
+            # Accept a raw event-type ID even if discovery missed it.
+            event_id = normalize_id(wanted)
+        if not event_id:
+            raise HomeAssistantError(f"User-defined event {wanted!r} not found")
+        try:
+            await coordinator.client.async_trigger_event(event_id)
+        except XProtectError as err:
+            raise HomeAssistantError(str(err)) from err
+
+    async def _get_stored_events(call: ServiceCall) -> dict:
+        coordinator = _pick_coordinator(hass, call)
+        try:
+            events = await coordinator.client.async_stored_events(
+                page=int(call.data.get("page", 0)),
+                size=int(call.data.get("size", 10)),
+            )
+        except XProtectError as err:
+            raise HomeAssistantError(str(err)) from err
+        return {"events": events}
+
+    async def _update_alarm(
+        call: ServiceCall,
+        *,
+        state_name: str | None = None,
+    ) -> None:
+        coordinator = _pick_coordinator(hass, call)
+        alarm_id = str(call.data["alarm_id"]).strip().lower().strip("{}")
+        try:
+            state_id = None
+            wanted_state = state_name or call.data.get("state")
+            if wanted_state:
+                _supported, states = await coordinator.client.async_alarm_states()
+                state_id = resolve_named_id(states, str(wanted_state))
+                if state_id is None:
+                    raise HomeAssistantError(
+                        f"Alarm state {wanted_state!r} not found on this system"
+                    )
+            priority_id = None
+            if call.data.get("priority"):
+                _supported, priorities = (
+                    await coordinator.client.async_alarm_priorities()
+                )
+                priority_id = resolve_named_id(
+                    priorities, str(call.data["priority"])
+                )
+                if priority_id is None:
+                    raise HomeAssistantError(
+                        f"Alarm priority {call.data['priority']!r} not found"
+                    )
+            await coordinator.client.async_update_alarm(
+                alarm_id,
+                state_id=state_id,
+                priority_id=priority_id,
+                comment=call.data.get("comment"),
+                reason_for_closing=call.data.get("reason_for_closing"),
+            )
+        except XProtectError as err:
+            raise HomeAssistantError(str(err)) from err
+        await coordinator.async_request_refresh()
+
+    async def _acknowledge_alarm(call: ServiceCall) -> None:
+        await _update_alarm(call, state_name="In progress")
+
+    async def _close_alarm(call: ServiceCall) -> None:
+        await _update_alarm(call, state_name="Closed")
+
+    async def _update_alarm_service(call: ServiceCall) -> None:
+        await _update_alarm(call)
+
+    async def _trigger_alarm(call: ServiceCall) -> dict:
+        camera_id = _camera_id(call)
+        coordinator = _pick_coordinator(hass, call, camera_id)
+        try:
+            alarm = await coordinator.client.async_trigger_alarm(
+                name=str(call.data["name"]),
+                message=str(call.data.get("message") or ""),
+                source_id=camera_id,
+            )
+        except XProtectError as err:
+            raise HomeAssistantError(str(err)) from err
+        await coordinator.async_request_refresh()
+        return {"alarm": alarm}
+
+    async def _create_bookmark(call: ServiceCall) -> None:
+        camera_id = _camera_id(call)
+        coordinator = _pick_coordinator(hass, call, camera_id)
+        triggered = _iso(call.data["time_triggered"])
+        try:
+            await coordinator.client.async_create_bookmark(
+                camera_id=camera_id,
+                header=str(call.data["header"]),
+                description=call.data.get("description"),
+                time_begin=_iso(call.data.get("time_begin") or triggered),
+                time_triggered=triggered,
+                time_end=_iso(call.data.get("time_end") or triggered),
+                reference=call.data.get("reference"),
+            )
+        except XProtectError as err:
+            raise HomeAssistantError(str(err)) from err
+
+    async def _create_evidence_lock(call: ServiceCall) -> None:
+        camera_id = _camera_id(call)
+        coordinator = _pick_coordinator(hass, call, camera_id)
+        tag = _iso(call.data["tag_time"])
+        try:
+            await coordinator.client.async_create_evidence_lock(
+                camera_id=camera_id,
+                header=str(call.data["header"]),
+                description=call.data.get("description"),
+                start_time=_iso(call.data.get("start_time") or tag),
+                tag_time=tag,
+                end_time=_iso(call.data.get("end_time") or tag),
+                retention_expire=(
+                    _iso(call.data["retention_expire"])
+                    if call.data.get("retention_expire")
+                    else None
+                ),
+                reference=call.data.get("reference"),
+            )
+        except XProtectError as err:
+            raise HomeAssistantError(str(err)) from err
+
+    entry_field = {vol.Optional("config_entry_id"): cv.string}
+    camera_fields = {vol.Required("camera_id"): cv.string, **entry_field}
+    registrations = [
+        (
+            SERVICE_GOTO_PTZ_PRESET,
+            _goto_ptz_preset,
+            vol.Schema({**camera_fields, vol.Required("preset"): cv.string}),
+            SupportsResponse.NONE,
         ),
-    )
+        (
+            SERVICE_SET_PTZ_ABSOLUTE_POSITION,
+            _set_ptz_absolute_position,
+            vol.Schema(
+                {
+                    **camera_fields,
+                    vol.Required("pan"): vol.Coerce(float),
+                    vol.Required("tilt"): vol.Coerce(float),
+                    vol.Required("zoom"): vol.Coerce(float),
+                }
+            ),
+            SupportsResponse.NONE,
+        ),
+        (
+            SERVICE_GET_PTZ_ABSOLUTE_POSITION,
+            _get_ptz_absolute_position,
+            vol.Schema(camera_fields),
+            SupportsResponse.OPTIONAL,
+        ),
+        (
+            SERVICE_TRIGGER_USER_DEFINED_EVENT,
+            _trigger_user_defined_event,
+            vol.Schema({vol.Required("event"): cv.string, **entry_field}),
+            SupportsResponse.NONE,
+        ),
+        (
+            SERVICE_GET_STORED_EVENTS,
+            _get_stored_events,
+            vol.Schema(
+                {
+                    vol.Optional("page", default=0): vol.Coerce(int),
+                    vol.Optional("size", default=10): vol.Coerce(int),
+                    **entry_field,
+                }
+            ),
+            SupportsResponse.OPTIONAL,
+        ),
+        (
+            SERVICE_ACKNOWLEDGE_ALARM,
+            _acknowledge_alarm,
+            vol.Schema(
+                {
+                    vol.Required("alarm_id"): cv.string,
+                    vol.Optional("comment"): cv.string,
+                    **entry_field,
+                }
+            ),
+            SupportsResponse.NONE,
+        ),
+        (
+            SERVICE_CLOSE_ALARM,
+            _close_alarm,
+            vol.Schema(
+                {
+                    vol.Required("alarm_id"): cv.string,
+                    vol.Optional("comment"): cv.string,
+                    vol.Optional("reason_for_closing"): cv.string,
+                    **entry_field,
+                }
+            ),
+            SupportsResponse.NONE,
+        ),
+        (
+            SERVICE_UPDATE_ALARM,
+            _update_alarm_service,
+            vol.Schema(
+                {
+                    vol.Required("alarm_id"): cv.string,
+                    vol.Optional("state"): cv.string,
+                    vol.Optional("priority"): cv.string,
+                    vol.Optional("comment"): cv.string,
+                    vol.Optional("reason_for_closing"): cv.string,
+                    **entry_field,
+                }
+            ),
+            SupportsResponse.NONE,
+        ),
+        (
+            SERVICE_TRIGGER_ALARM,
+            _trigger_alarm,
+            vol.Schema(
+                {
+                    **camera_fields,
+                    vol.Required("name"): cv.string,
+                    vol.Optional("message"): cv.string,
+                }
+            ),
+            SupportsResponse.OPTIONAL,
+        ),
+        (
+            SERVICE_CREATE_BOOKMARK,
+            _create_bookmark,
+            vol.Schema(
+                {
+                    **camera_fields,
+                    vol.Required("header"): cv.string,
+                    vol.Optional("description"): cv.string,
+                    vol.Required("time_triggered"): cv.datetime,
+                    vol.Optional("time_begin"): cv.datetime,
+                    vol.Optional("time_end"): cv.datetime,
+                    vol.Optional("reference"): cv.string,
+                }
+            ),
+            SupportsResponse.NONE,
+        ),
+        (
+            SERVICE_CREATE_EVIDENCE_LOCK,
+            _create_evidence_lock,
+            vol.Schema(
+                {
+                    **camera_fields,
+                    vol.Required("header"): cv.string,
+                    vol.Optional("description"): cv.string,
+                    vol.Required("tag_time"): cv.datetime,
+                    vol.Optional("start_time"): cv.datetime,
+                    vol.Optional("end_time"): cv.datetime,
+                    vol.Optional("retention_expire"): cv.datetime,
+                    vol.Optional("reference"): cv.string,
+                }
+            ),
+            SupportsResponse.NONE,
+        ),
+    ]
+    for service, handler, schema, supports_response in registrations:
+        hass.services.async_register(
+            DOMAIN,
+            service,
+            handler,
+            schema=schema,
+            supports_response=supports_response,
+        )

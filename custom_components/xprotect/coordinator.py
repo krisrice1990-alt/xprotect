@@ -17,6 +17,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from .api import XProtectAuthError, XProtectClient, XProtectError, XProtectGatewayError, async_websocket_handshake
 from .const import (
     CONF_SYSTEM_ID,
+    DEVICE_RESOURCE_TYPES,
     DOMAIN,
     EVENT_TYPE,
     WS_RECONNECT_MAX,
@@ -25,11 +26,13 @@ from .const import (
 )
 from .protocol import (
     Camera,
+    Device,
     EventDeduper,
     ReconnectPolicy,
     StateTracker,
     command_error,
     extract_events,
+    open_alarm_count,
     scrub,
     system_identity,
 )
@@ -69,6 +72,19 @@ class XProtectCoordinator(DataUpdateCoordinator[dict[str, Camera]]):
         self.alarms_error: str | None = None
         self.alarms_last_success: float | None = None
         self.degraded: list[str] = []
+        # All six device channel types: resource_type -> {id: Device}
+        self.devices: dict[str, dict[str, Device]] = {
+            resource: {} for resource in DEVICE_RESOURCE_TYPES
+        }
+        self.device_supported: dict[str, bool] = {}
+        self.hardware: list[dict[str, str]] = []
+        self.recording_servers: list[dict[str, str]] = []
+        self.sites: list[dict[str, str]] = []
+        self.user_defined_events: list[dict[str, str]] = []
+        self.alarms: list[dict[str, Any]] = []
+        self.open_alarms: int | None = None
+        self.ptz_presets: dict[str, list[dict[str, str]]] = {}
+        self.gateway_online: bool | None = None
         self.ws_connected = False
         self.last_error: str | None = None
         self.last_event_at: float | None = None
@@ -112,24 +128,113 @@ class XProtectCoordinator(DataUpdateCoordinator[dict[str, Camera]]):
                 raise XProtectGatewayError(
                     "eventTypes did not include a Motion Started type"
                 )
-            supported, counts = await self.client.async_alarm_counts()
+            degraded: list[str] = []
+            # All six device channel types. Cameras come from the
+            # proven call above; the rest are feature-detected so an
+            # older gateway or a role without access degrades cleanly
+            # instead of failing setup.
+            self.devices["cameras"] = {
+                cam.id: Device(
+                    id=cam.id,
+                    name=cam.name,
+                    resource_type="cameras",
+                    enabled=cam.enabled,
+                    model=cam.model,
+                    hardware_id=cam.hardware_id,
+                )
+                for cam in cameras
+            }
+            self.device_supported["cameras"] = True
+            for resource in DEVICE_RESOURCE_TYPES:
+                if resource == "cameras":
+                    continue
+                try:
+                    supported, devices = await self.client.async_devices(resource)
+                except XProtectError:
+                    supported, devices = False, []
+                    degraded.append(f"{resource}_error")
+                self.device_supported[resource] = supported
+                self.devices[resource] = {dev.id: dev for dev in devices}
+            for resource, attr in (
+                ("hardware", "hardware"),
+                ("recordingServers", "recording_servers"),
+                ("sites", "sites"),
+            ):
+                try:
+                    _supported, items = await self.client.async_named_collection(
+                        resource
+                    )
+                    setattr(self, attr, items)
+                except XProtectError:
+                    degraded.append(f"{resource}_error")
+            try:
+                _supported, events = await self.client.async_user_defined_events()
+                self.user_defined_events = events
+            except XProtectError:
+                degraded.append("user_defined_events_error")
+            # PTZ presets per enabled camera (tap-to-select entity).
+            # Feature-detected: non-PTZ cameras / pre-2024 R2 answer
+            # with an error and simply get no select entity.
+            presets: dict[str, list[dict[str, str]]] = {}
+            for cam in enabled:
+                try:
+                    raw = await self.client.async_ptz_presets(cam.id)
+                except XProtectError:
+                    continue
+                named = [
+                    {
+                        "id": str(item.get("id")),
+                        "name": str(
+                            item.get("displayName") or item.get("name") or item.get("id")
+                        ),
+                    }
+                    for item in raw
+                    if item.get("id")
+                ]
+                if named:
+                    presets[cam.id] = named
+            self.ptz_presets = presets
+            supported, alarms = await self.client.async_alarms()
             self.alarms_supported = supported
             self.alarms_error = self.client.last_alarm_error
-            self.degraded = ["alarms_error"] if supported is None else []
+            if supported is None:
+                degraded.append("alarms_error")
+            self.degraded = degraded
             if supported:
+                self.alarms = alarms
+                self.open_alarms = open_alarm_count(alarms)
+                counts: dict[str, int] = {}
+                for alarm in alarms:
+                    if str(alarm.get("state") or "").strip().lower() in (
+                        "closed",
+                        "inactive",
+                        "resolved",
+                    ):
+                        continue
+                    if alarm.get("source_id"):
+                        counts[alarm["source_id"]] = (
+                            counts.get(alarm["source_id"], 0) + 1
+                        )
                 self.tracker.set_alarm_counts(counts)
                 self.alarms_last_success = time.monotonic()
+            elif supported is False:
+                self.alarms = []
+                self.open_alarms = None
         except XProtectAuthError as err:
+            self.gateway_online = False
             self.last_error = scrub(str(err), self.client.secrets)
             raise ConfigEntryAuthFailed(self.last_error) from err
         except XProtectError as err:
+            self.gateway_online = False
             self.last_error = scrub(str(err), self.client.secrets)
             raise UpdateFailed(self.last_error) from err
+        self.gateway_online = True
         self.last_error = None
         result = {cam.id: cam for cam in enabled}
         _LOGGER.debug(
-            "Camera refresh: %d enabled cameras, alarms_supported=%s",
+            "Refresh: %d enabled cameras, devices=%s, alarms_supported=%s",
             len(result),
+            {k: len(v) for k, v in self.devices.items()},
             self.alarms_supported,
         )
         # Publish before notifying so dynamic-entity listeners see the
@@ -320,6 +425,22 @@ class XProtectCoordinator(DataUpdateCoordinator[dict[str, Camera]]):
                 }
                 for cam in cameras.values()
             ],
+            "devices": {
+                resource: [
+                    {"id": dev.id, "name": dev.name, "enabled": dev.enabled}
+                    for dev in devices.values()
+                ]
+                for resource, devices in self.devices.items()
+            },
+            "device_supported": dict(self.device_supported),
+            "hardware": self.hardware,
+            "recording_servers": self.recording_servers,
+            "sites": self.sites,
+            "user_defined_events": self.user_defined_events,
+            "open_alarms": self.open_alarms,
+            "last_alarm": self.alarms[0] if self.alarms else None,
+            "ptz_preset_cameras": sorted(self.ptz_presets),
+            "gateway_online": self.gateway_online,
             "alarms_supported": self.alarms_supported,
             "alarms_error": scrub(self.alarms_error, self.client.secrets),
             "degraded": list(self.degraded),

@@ -7,45 +7,93 @@
 [![Downloads](https://img.shields.io/github/downloads/krisrice1990-alt/xprotect/total.svg)](https://github.com/krisrice1990-alt/xprotect/releases)
 <!-- ha-marketplace:exclude-end -->
 
-Home Assistant integration for Milestone XProtect: camera motion,
-communication status, alarms, and live events from your XProtect
-system, over the local API Gateway. No cloud account.
+Home Assistant integration for Milestone XProtect, over the local
+API Gateway. No cloud account.
 
 > **Not affiliated with Milestone Systems.** XProtect is a registered
 > trademark of Milestone Systems A/S. This is a community integration.
 
-**Beta:** built against Milestone's documented APIs and tested
-offline with mocked payloads. It has not yet been proven against a
-live XProtect system — if you run one, a test report (good or bad)
-on the issue tracker is the most useful thing you can send.
+**Status: unproven.** Built against Milestone's documented APIs and
+tested offline with mocked payloads. It has not been proven against
+a live XProtect system yet. Nothing here is claimed live-proven.
+Testing on a real XProtect system is what it needs next.
 
 ## What it does
 
-- One device per XProtect camera
-- **Motion** binary sensor per camera (Motion Started / Stopped,
-  including hardware motion), pushed live over the Event and State
-  WebSocket — use it as an automation trigger
-- **Communication** binary sensor per camera (online / lost)
+All six XProtect device channel types are discovered: cameras,
+microphones, speakers, metadata devices, inputs, and outputs.
+Anything your licence tier or XProtect version does not support is
+feature-detected and simply does not create entities.
+
+- **Camera** entity per camera with live WebRTC video, and audio
+  from the related microphone where the gateway supports it
+  (audio needs XProtect 2025 R2+; H.264 cameras only). Still image
+  for the camera tile uses the live JPEG task on XProtect 2025 R1+;
+  older gateways show no still.
+- **Motion**, **Communication**, **Enabled**, and **Recording**
+  binary sensors per camera, pushed live over the Event and State
+  WebSocket
 - **Alarm** binary sensor per camera, on systems with Alarm Manager
   (Express+ and above). Essential+ has no alarms, so no alarm
   entities are created there
-- Every camera event also fires on the Home Assistant event bus as
+- **Communication** and **Enabled** binary sensors for microphones,
+  speakers, metadata devices, inputs, and outputs
+- **Input** binary sensor per input (activated / deactivated)
+- **Output** switch per output (activate / deactivate) plus a
+  **Trigger** button (XProtect 2024 R2+)
+- **PTZ preset** select per PTZ camera — tap a preset name instead
+  of typing it (2024 R2+), plus services for presets and absolute
+  pan/tilt/zoom position
+- **Button per user-defined event** on the system device — tap to
+  trigger it and run its XProtect rules
+- System device with **Gateway online**, **Open alarms**, and
+  **Last alarm** (name, message, state, priority, time)
+- Every device event also fires on the Home Assistant event bus as
   `xprotect_event`, for automations that want the raw event
-- **PTZ preset service** (`xprotect.goto_ptz_preset`) on
-  XProtect 2024 R2+
 - Entities go **unavailable** when the connection drops — never a
   fake "no motion"
 
-## What it does not do (v1)
+## Services
 
-- **No camera picture.** No live stream, no snapshot, no playback.
-  XProtect's documented APIs don't offer a clean stream/snapshot
-  path into Home Assistant (no RTSP or JPEG out of the management
-  server). If you want video tiles, add the cameras directly by
-  RTSP/ONVIF alongside this integration; use this one for the
-  events, motion and alarms that only XProtect knows about.
+- `xprotect.goto_ptz_preset` — move a PTZ camera to a named preset
+- `xprotect.set_ptz_absolute_position` /
+  `xprotect.get_ptz_absolute_position` — absolute pan/tilt/zoom
+- `xprotect.trigger_user_defined_event` — trigger by name or ID
+- `xprotect.get_stored_events` — stored events, newest first
+- `xprotect.acknowledge_alarm`, `xprotect.close_alarm`,
+  `xprotect.update_alarm` — change alarm state/priority by name or ID
+- `xprotect.trigger_alarm` — create a new alarm on a camera
+- `xprotect.create_bookmark` — bookmark a recording interval
+  (Professional+ and above)
+- `xprotect.create_evidence_lock` — protect a recording interval
+  from deletion (Corporate)
+
+Alarm services need Alarm Manager (Express+ and above). Bookmarks
+and evidence locks need XProtect 2024 R2+. If your tier does not
+support one, the service fails with a plain message saying so.
+
+## What it does not do
+
+These XProtect Mobile / Smart Client features have no documented
+API Gateway path, so they are not built and not faked:
+
+- **Recorded snapshot** — only the live still above; no documented
+  recorded-frame endpoint
+- **Video push** (phone camera into XProtect) — Mobile Server only
+- **Investigations** — Smart Client / Mobile app only
+- **Smart Map** — no documented gateway path for the map itself
+- **Access doors** (lock/unlock) — no direct gateway command;
+  Milestone's documented route is a user-defined event plus an
+  XProtect rule that opens the door, which the event buttons above
+  can trigger. Door events may also arrive as `xprotect_event`,
+  unverified
+- **Push-to-talk** to speakers — the gateway WebRTC audio path is
+  listen-only from a related microphone; no documented send path
+- **Playback in the camera tile** — the gateway supports WebRTC
+  playback, but Home Assistant camera entities are live-only;
+  there is no playback control surface to drive it from
 - No Windows/AD login — a basic user is required (below)
-- No bookmarks, evidence locks, or alarm acknowledge
+- No video export, no recorded metadata/GPS
 
 ## Requirements
 
@@ -64,12 +112,15 @@ on the issue tracker is the most useful thing you can send.
      user**. Name it e.g. `homeassistant`, set a password.
   2. **Security → Roles**: put the user in a role that can see your
      cameras and devices (Administrators works; a narrower role
-     with camera/device read access is better).
+     with camera/device read access is better). Outputs, alarms,
+     bookmarks, and user-defined events also need their role
+     permissions if you use them.
 - Motion detection enabled on the cameras in XProtect (camera
   **Motion** settings), or hardware motion events from the cameras
   themselves.
-- Alarms need Express+ or above (Alarm Manager). PTZ presets need
-  2024 R2+.
+- Alarms need Express+ or above (Alarm Manager). PTZ presets,
+  outputs, bookmarks, and evidence locks need 2024 R2+. WebRTC
+  audio needs 2025 R2+ and an H.264 camera stream.
 
 <!-- ha-marketplace:exclude-start -->
 ## Installation
@@ -115,10 +166,10 @@ on the issue tracker is the most useful thing you can send.
 4. Submit. Setup proves cameras are visible, event types include
    Motion Started, and the websocket session/subscription handshake
    works; zero enabled cameras is an error, not an empty entry.
-   Your cameras appear as devices with Motion and Communication
-   sensors (plus Alarm where supported).
+   Your cameras and other devices appear with their sensors,
+   switches, buttons, and camera entities.
 
-Options (three-dot menu → **Configure**): camera-list refresh
+Options (three-dot menu → **Configure**): device-list refresh
 interval, and the motion off-delay used when XProtect sends Motion
 Started but no Motion Stopped (default 30 s; a real Motion Stopped
 always turns it off immediately).
@@ -158,16 +209,10 @@ automation:
 `xprotect_event` data: `config_entry_id`, `event_id`,
 `event_type_id`, `event_type_name`, `kind` (`motion_started`,
 `motion_stopped`, `communication_started`, `communication_error`,
-`communication_stopped`, `alarm`, `other`), `source`
+`communication_stopped`, `input_activated`, `input_deactivated`,
+`output_activated`, `output_deactivated`, `recording_started`,
+`recording_stopped`, `alarm`, `other`), `source`
 (e.g. `cameras/<id>`), `source_id`, `resource_type`, `time`, `data`.
-
-## PTZ presets
-
-Developer tools → Actions → **XProtect: Go to PTZ preset**,
-with the camera's XProtect ID (`camera_id` in diagnostics) and the
-preset name (or ID) as defined in XProtect. If the same camera ID
-exists in multiple entries, also pass `config_entry_id`.
-Needs XProtect 2024 R2+ and a PTZ camera.
 
 ## Something wrong? Get debug logs in 1 minute
 
@@ -182,7 +227,7 @@ Needs XProtect 2024 R2+ and a PTZ camera.
 
 The diagnostics file has your host, username, password and system
 IDs removed, including encoded/case variants in error text. It does
-include camera IDs/names/models — check it before posting.
+include device IDs/names/models — check it before posting.
 The debug log may contain your server's local address — check it
 before posting. It never contains your password or token.
 
@@ -214,6 +259,11 @@ logger:
   or server error, diagnostics shows `alarms_supported: null` with
   an `alarms_error`; that is a degraded state to report, not
   Essential+.
+- **Camera tile shows no video** — the camera stream must be
+  H.264, and WebRTC needs a network path between your browser/app
+  and the API Gateway (same LAN, or STUN/TURN configured on the
+  gateway). This path is unproven on a live system; a debug log
+  with the exact XProtect version is the useful report.
 - **Entities unavailable** — the websocket to the gateway dropped
   or its session/subscription was not acknowledged; it reconnects
   with backoff (including after clean closes) and resumes the
@@ -223,12 +273,12 @@ logger:
 ## How it connects
 
 Local network only, to your API Gateway: OAuth2 password grant for a
-bearer token (basic user), Configuration REST API for the camera
-list and event-type discovery, Event and State WebSocket for live
-events/state, Alarms REST API for active alarms, Configuration REST
-tasks for PTZ presets. Event types are discovered from your system
-by name — no hardcoded IDs. Credentials are stored only in the
-Home Assistant config entry.
+bearer token (basic user), Configuration REST API for device
+discovery, PTZ and outputs, Event and State WebSocket for live
+events/state, Events and Alarms REST APIs, Bookmarks and Evidence
+Locks REST APIs, and WebRTC signaling for live video/audio. Event
+types are discovered from your system by name — no hardcoded IDs.
+Credentials are stored only in the Home Assistant config entry.
 
 ## Support
 

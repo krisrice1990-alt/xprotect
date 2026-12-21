@@ -1,4 +1,4 @@
-"""Binary sensors: motion, communication, alarm (where supported)."""
+"""Binary sensors: motion, communication, alarm, inputs, system."""
 
 from __future__ import annotations
 
@@ -14,9 +14,10 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN
+from .const import DEVICE_RESOURCE_TYPES, DOMAIN
 from .coordinator import XProtectCoordinator
-from .protocol import Camera
+from .entity import XProtectDeviceEntity, XProtectEntity, system_device_info
+from .protocol import Camera, Device
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -27,19 +28,45 @@ async def async_setup_entry(
     coordinator: XProtectCoordinator = entry.runtime_data
     known: set[str] = set()
     known_alarm: set[str] = set()
+    known_device: set[tuple[str, str]] = set()
+    system_added = False
 
     def _add_new() -> None:
+        nonlocal system_added
         entities: list[BinarySensorEntity] = []
+        if not system_added:
+            system_added = True
+            entities.append(XProtectGatewayOnlineSensor(coordinator, entry))
         for camera in (coordinator.data or {}).values():
             if camera.id not in known:
                 known.add(camera.id)
                 entities.append(XProtectMotionSensor(coordinator, entry, camera))
                 entities.append(XProtectOnlineSensor(coordinator, entry, camera))
+                entities.append(XProtectCameraEnabledSensor(coordinator, entry, camera))
+                entities.append(XProtectRecordingSensor(coordinator, entry, camera))
             # Alarm entities are tracked separately so support appearing
             # after first setup still creates them for known cameras.
             if coordinator.alarms_supported and camera.id not in known_alarm:
                 known_alarm.add(camera.id)
                 entities.append(XProtectAlarmSensor(coordinator, entry, camera))
+        for resource in DEVICE_RESOURCE_TYPES:
+            if resource == "cameras":
+                continue
+            for device in coordinator.devices.get(resource, {}).values():
+                key = (resource, device.id)
+                if key in known_device:
+                    continue
+                known_device.add(key)
+                entities.append(
+                    XProtectDeviceOnlineSensor(coordinator, entry, device)
+                )
+                entities.append(
+                    XProtectDeviceEnabledSensor(coordinator, entry, device)
+                )
+                if resource == "inputs":
+                    entities.append(
+                        XProtectInputSensor(coordinator, entry, device)
+                    )
         if entities:
             _LOGGER.debug("Adding %d XProtect entities", len(entities))
             async_add_entities(entities)
@@ -170,3 +197,89 @@ class XProtectAlarmSensor(_Base):
     def is_on(self) -> bool | None:
         state = self._state
         return state.alarm if state else None
+
+
+class XProtectCameraEnabledSensor(_Base):
+    _suffix = "enabled"
+    _attr_name = "Enabled"
+
+    @property
+    def is_on(self) -> bool | None:
+        camera = self._camera
+        return camera.enabled if camera else None
+
+
+class XProtectRecordingSensor(_Base):
+    _suffix = "recording"
+    _attr_name = "Recording"
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.coordinator.ws_connected
+
+    @property
+    def is_on(self) -> bool | None:
+        state = self.coordinator.tracker.device_state("cameras", self._camera_id)
+        return state.recording if state else None
+
+
+class XProtectGatewayOnlineSensor(XProtectEntity, BinarySensorEntity):
+    """System device: API Gateway answered the last poll."""
+
+    _attr_name = "Gateway online"
+    _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
+
+    def __init__(self, coordinator: XProtectCoordinator, entry: ConfigEntry) -> None:
+        super().__init__(coordinator, entry)
+        self._attr_unique_id = f"{self._system_id}_gateway_online"
+
+    @property
+    def device_info(self) -> DeviceInfo:
+        return system_device_info(self.coordinator, self._entry)
+
+    @property
+    def available(self) -> bool:
+        return True
+
+    @property
+    def is_on(self) -> bool | None:
+        return self.coordinator.gateway_online
+
+
+class XProtectDeviceOnlineSensor(XProtectDeviceEntity, BinarySensorEntity):
+    _suffix = "online"
+    _attr_name = "Communication"
+    _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.coordinator.ws_connected
+
+    @property
+    def is_on(self) -> bool | None:
+        state = self._state
+        return state.online if state else None
+
+
+class XProtectDeviceEnabledSensor(XProtectDeviceEntity, BinarySensorEntity):
+    _suffix = "enabled"
+    _attr_name = "Enabled"
+
+    @property
+    def is_on(self) -> bool | None:
+        device = self._device
+        return device.enabled if device else None
+
+
+class XProtectInputSensor(XProtectDeviceEntity, BinarySensorEntity):
+    _suffix = "input"
+    _attr_name = "Input"
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.coordinator.ws_connected
+
+    @property
+    def is_on(self) -> bool | None:
+        state = self._state
+        return state.active if state else None
