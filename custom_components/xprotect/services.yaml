@@ -320,3 +320,155 @@ create_evidence_lock:
       required: false
       selector:
         text:
+set_playback:
+  name: Set playback
+  description: Set recorded-playback start time, speed, and skip-gaps for a camera. Applies when the playback camera entity is opened; an open stream does not seek.
+  fields:
+    camera_id:
+      name: Camera ID
+      required: true
+      selector:
+        text:
+    start_time:
+      name: Start time
+      required: false
+      selector:
+        datetime:
+    speed:
+      name: Speed
+      description: Playback speed, above 0 and at most 32. Audio only plays at exactly 1.
+      required: false
+      selector:
+        number:
+          min: 0.25
+          max: 32
+          step: 0.25
+    skip_gaps:
+      name: Skip gaps
+      required: false
+      selector:
+        boolean:
+    config_entry_id:
+      name: Config entry ID
+      required: false
+      selector:
+        text:
+ptz_move_start:
+  name: PTZ move start
+  description: Start continuous PTZ movement (needs XProtect 2025 R1 or newer). Movement stops automatically after the duration, at most 60 seconds.
+  fields:
+    camera_id:
+      name: Camera ID
+      required: true
+      selector:
+        text:
+    pan:
+      name: Pan
+      description: -1 left, 0 none, 1 right.
+      required: false
+      selector:
+        number:
+          min: -1
+          max: 1
+          step: 1
+    tilt:
+      name: Tilt
+      description: -1 up, 0 none, 1 down.
+      required: false
+      selector:
+        number:
+          min: -1
+          max: 1
+          step: 1
+    zoom:
+      name: Zoom
+      description: -1 out, 0 none, 1 in.
+      required: false
+      selector:
+        number:
+          min: -1
+          max: 1
+          step: 1
+    pan_speed:
+      name: Pan speed
+      required: false
+      selector:
+        number:
+          min: 0
+          max: 1
+          step: 0.05
+    tilt_speed:
+      name: Tilt speed
+      required: false
+      selector:
+        number:
+          min: 0
+          max: 1
+          step: 0.05
+    zoom_speed:
+      name: Zoom speed
+      required: false
+      selector:
+        number:
+          min: 0
+          max: 1
+          step: 0.05
+    duration:
+      name: Duration seconds
+      description: Automatic stop after this many seconds, at most 60.
+      required: false
+      selector:
+        number:
+          min: 1
+          max: 60
+          step: 1
+    config_entry_id:
+      name: Config entry ID
+      required: false
+      selector:
+        text:
+ptz_move_stop:
+  name: PTZ move stop
+  description: Stop continuous PTZ movement (needs XProtect 2025 R1 or newer).
+  fields:
+    camera_id:
+      name: Camera ID
+      required: true
+      selector:
+        text:
+    config_entry_id:
+      name: Config entry ID
+      required: false
+      selector:
+        text:
+ptz_move:
+  name: PTZ move step
+  description: One PTZ move step or home (needs XProtect 2025 R1 or newer).
+  fields:
+    camera_id:
+      name: Camera ID
+      required: true
+      selector:
+        text:
+    direction:
+      name: Direction
+      required: true
+      selector:
+        select:
+          options:
+            - home
+            - upLeft
+            - up
+            - upRight
+            - left
+            - right
+            - downLeft
+            - down
+            - downRight
+            - zoomIn
+            - zoomOut
+    config_entry_id:
+      name: Config entry ID
+      required: false
+      selector:
+        text:

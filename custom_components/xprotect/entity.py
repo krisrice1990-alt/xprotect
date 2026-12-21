@@ -111,6 +111,11 @@ class XProtectDeviceEntity(XProtectEntity):
         return self._device is not None and self.coordinator.last_update_success
 
     @property
+    def extra_state_attributes(self) -> dict:
+        device = self._device
+        return dict(device.gis) if device and device.gis else {}
+
+    @property
     def _state(self):
         return self.coordinator.tracker.device_state(
             self._resource_type, self._device_id

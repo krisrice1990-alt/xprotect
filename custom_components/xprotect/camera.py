@@ -1,4 +1,12 @@
-"""Camera entity: live WebRTC video (audio where the gateway supports it).
+"""Camera entities: live WebRTC, recorded playback, microphone audio.
+
+Three entity kinds share the signaling bridge below:
+- live camera (existing unique ID, unchanged);
+- playback camera per camera (disabled by default): session carries
+  playbackTimeNode from the playback control entities; settings apply
+  when the entity is opened, the gateway has no mid-session seek;
+- microphone audio per microphone (disabled by default): deviceId is
+  the microphone, includeAudio true (2025 R2+), audio only.
 
 Milestone's gateway is the WebRTC offerer (POST session returns
 offerSDP; the client PATCHes answerSDP). Home Assistant's frontend is
@@ -12,6 +20,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from datetime import datetime, timedelta, timezone
 import logging
 from typing import Any
 
@@ -30,9 +39,10 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .api import XProtectError
 from .coordinator import XProtectCoordinator
-from .entity import camera_device_info
+from .entity import camera_device_info, device_device_info
 from .protocol import Camera as XProtectCameraInfo
-from .protocol import sdp_answer_from_offer
+from .protocol import Device as XProtectDeviceInfo
+from .protocol import sdp_answer_from_offer, sdp_video_codecs, unwrap_webrtc_sdp
 
 try:  # Current HA core location for the candidate type.
     from webrtc_models import RTCIceCandidateInit
@@ -56,6 +66,18 @@ async def async_setup_entry(
             if camera.id not in known:
                 known.add(camera.id)
                 entities.append(XProtectWebRTCCamera(coordinator, entry, camera))
+                entities.append(
+                    XProtectWebRTCCamera(
+                        coordinator, entry, camera, mode="playback"
+                    )
+                )
+        for mic in coordinator.devices.get("microphones", {}).values():
+            key = f"mic:{mic.id}"
+            if key not in known:
+                known.add(key)
+                entities.append(
+                    XProtectMicrophoneAudio(coordinator, entry, mic)
+                )
         if entities:
             async_add_entities(entities)
 
@@ -82,6 +104,7 @@ class XProtectWebRTCCamera(Camera):
         coordinator: XProtectCoordinator,
         entry: ConfigEntry,
         camera: XProtectCameraInfo,
+        mode: str = "live",
     ) -> None:
         super().__init__()
         self.coordinator = coordinator
@@ -90,8 +113,24 @@ class XProtectWebRTCCamera(Camera):
         self._camera_name = camera.name
         self._camera_model = camera.model
         self._system_id = coordinator.system_id
-        self._attr_unique_id = f"{self._system_id}_{camera.id}_camera"
+        self._mode = mode
+        if mode == "playback":
+            self._attr_unique_id = f"{self._system_id}_{camera.id}_camera_playback"
+            self._attr_name = "Playback"
+            self._attr_entity_registry_enabled_default = False
+        else:
+            self._attr_unique_id = f"{self._system_id}_{camera.id}_camera"
         self._sessions: dict[str, _Session] = {}
+        self._video_codecs: list[str] = []
+
+    def _session_kwargs(self) -> dict[str, Any]:
+        if self._mode != "playback":
+            return {}
+        settings = self.coordinator.playback_settings(self._camera_id)
+        default_start = (
+            datetime.now(timezone.utc) - timedelta(hours=1)
+        ).isoformat()
+        return settings.session_kwargs(default_start)
 
     @property
     def device_info(self) -> DeviceInfo:
@@ -110,9 +149,35 @@ class XProtectWebRTCCamera(Camera):
             and self._camera_id in (self.coordinator.data or {})
         )
 
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        camera = (self.coordinator.data or {}).get(self._camera_id)
+        attrs: dict[str, Any] = dict(camera.gis) if camera and camera.gis else {}
+        configured = self.coordinator.camera_codecs.get(self._camera_id)
+        attrs["configured_codecs"] = configured if configured else "Unknown"
+        if self._video_codecs:
+            attrs["video_codecs"] = self._video_codecs
+        if self._mode == "playback":
+            settings = self.coordinator.playback_settings(self._camera_id)
+            attrs["playback_start"] = settings.start_iso
+            attrs["playback_speed"] = settings.speed
+            attrs["playback_skip_gaps"] = settings.skip_gaps
+        return attrs
+
     async def async_camera_image(
         self, width: int | None = None, height: int | None = None
     ) -> bytes | None:
+        if self._mode == "playback":
+            # Recorded still at the playback start (JpegGet, 2025
+            # R3+). Older gateways return None; never substitute
+            # the live image for a past-time frame.
+            settings = self.coordinator.playback_settings(self._camera_id)
+            start = settings.start_iso or (
+                datetime.now(timezone.utc) - timedelta(hours=1)
+            ).isoformat()
+            return await self.coordinator.client.async_camera_snapshot_at(
+                self._camera_id, start
+            )
         return await self.coordinator.client.async_camera_snapshot(
             self._camera_id, width=width, height=height
         )
@@ -128,10 +193,15 @@ class XProtectWebRTCCamera(Camera):
         try:
             gateway_session_id, gateway_offer = (
                 await client.async_webrtc_create_session(
-                    self._camera_id, include_audio=True
+                    self._camera_id,
+                    include_audio=True,
+                    **self._session_kwargs(),
                 )
             )
             session.gateway_session_id = gateway_session_id
+            self._video_codecs = sdp_video_codecs(
+                unwrap_webrtc_sdp(gateway_offer)
+            )
             # Answer Milestone with the frontend's parameters...
             answer_to_gateway = sdp_answer_from_offer(
                 offer_sdp, gateway_offer, setup="passive"
@@ -225,6 +295,64 @@ class XProtectWebRTCCamera(Camera):
             session.poll_task.cancel()
         # No DELETE endpoint on the gateway; closing the peer
         # connection (frontend side) ends the gateway session.
+
+
+class XProtectMicrophoneAudio(XProtectWebRTCCamera):
+    """Audio-only WebRTC entity for one microphone (2025 R2+).
+
+    The gateway session takes the microphone GUID as deviceId with
+    includeAudio true; the offer carries a single audio section.
+    Disabled by default until an owner proves it plays in the
+    frontend. Listen only; there is no talkback path.
+    """
+
+    def __init__(
+        self,
+        coordinator: XProtectCoordinator,
+        entry: ConfigEntry,
+        mic: XProtectDeviceInfo,
+    ) -> None:
+        Camera.__init__(self)
+        self.coordinator = coordinator
+        self._entry = entry
+        self._camera_id = mic.id
+        self._camera_name = mic.name
+        self._camera_model = mic.model
+        self._system_id = coordinator.system_id
+        self._mode = "microphone"
+        self._attr_unique_id = (
+            f"{self._system_id}_microphones_{mic.id}_audio"
+        )
+        self._attr_name = "Audio"
+        self._attr_entity_registry_enabled_default = False
+        self._sessions = {}
+
+    @property
+    def device_info(self) -> DeviceInfo:
+        mic = self.coordinator.devices.get("microphones", {}).get(
+            self._camera_id
+        )
+        if mic is None:
+            mic = XProtectDeviceInfo(
+                id=self._camera_id,
+                name=self._camera_name,
+                resource_type="microphones",
+                model=self._camera_model,
+            )
+        return device_device_info(self.coordinator, mic)
+
+    @property
+    def available(self) -> bool:
+        return (
+            self.coordinator.last_update_success
+            and self._camera_id
+            in self.coordinator.devices.get("microphones", {})
+        )
+
+    async def async_camera_image(
+        self, width: int | None = None, height: int | None = None
+    ) -> bytes | None:
+        return None
 
 
 def _parse_candidate(raw: str) -> tuple[str | None, int | None]:

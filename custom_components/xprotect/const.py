@@ -1,7 +1,7 @@
 """Constants for XProtect."""
 
 DOMAIN = "xprotect"
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 
 CONF_HOST = "host"
 CONF_PORT = "port"
@@ -32,6 +32,10 @@ SERVICE_UPDATE_ALARM = "update_alarm"
 SERVICE_TRIGGER_ALARM = "trigger_alarm"
 SERVICE_CREATE_BOOKMARK = "create_bookmark"
 SERVICE_CREATE_EVIDENCE_LOCK = "create_evidence_lock"
+SERVICE_SET_PLAYBACK = "set_playback"
+SERVICE_PTZ_MOVE_START = "ptz_move_start"
+SERVICE_PTZ_MOVE_STOP = "ptz_move_stop"
+SERVICE_PTZ_MOVE = "ptz_move"
 ALL_SERVICES = (
     SERVICE_GOTO_PTZ_PRESET,
     SERVICE_SET_PTZ_ABSOLUTE_POSITION,
@@ -44,6 +48,10 @@ ALL_SERVICES = (
     SERVICE_TRIGGER_ALARM,
     SERVICE_CREATE_BOOKMARK,
     SERVICE_CREATE_EVIDENCE_LOCK,
+    SERVICE_SET_PLAYBACK,
+    SERVICE_PTZ_MOVE_START,
+    SERVICE_PTZ_MOVE_STOP,
+    SERVICE_PTZ_MOVE,
 )
 # The six XProtect device channel types under a hardware unit.
 DEVICE_RESOURCE_TYPES = (

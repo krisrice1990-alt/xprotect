@@ -13,10 +13,12 @@ API Gateway. No cloud account.
 > **Not affiliated with Milestone Systems.** XProtect is a registered
 > trademark of Milestone Systems A/S. This is a community integration.
 
-**Status: unproven.** Built against Milestone's documented APIs and
-tested offline with mocked payloads. It has not been proven against
-a live XProtect system yet. Nothing here is claimed live-proven.
-Testing on a real XProtect system is what it needs next.
+**Status: unproven.** Built against Milestone's documented APIs.
+Testing so far is offline only: mocked payloads and a fake gateway
+in unit tests. That proves request/response handling, not gateway
+behaviour. It has not been tested against a real XProtect server
+yet, and nothing here is claimed live-proven. Owner testing on a
+real XProtect system is what it needs next.
 
 ## What it does
 
@@ -27,9 +29,32 @@ feature-detected and simply does not create entities.
 
 - **Camera** entity per camera with live WebRTC video, and audio
   from the related microphone where the gateway supports it
-  (audio needs XProtect 2025 R2+; H.264 cameras only). Still image
-  for the camera tile uses the live JPEG task on XProtect 2025 R1+;
-  older gateways show no still.
+  (audio needs XProtect 2025 R2+). Still image for the camera tile
+  uses the live JPEG task on XProtect 2025 R1+; older gateways show
+  no still. The entity shows the camera's configured stream codecs
+  (`configured_codecs`, or `Unknown` when the gateway does not say)
+  and, after a stream opens, the codecs in the gateway's WebRTC
+  offer (`video_codecs`). Older gateways stream H.264 only; the
+  gateway adds MJPEG/H.265 in XProtect 2025 R3, but whether your
+  browser/app can play those in Home Assistant is unproven.
+- **Playback camera** entity per camera (disabled by default —
+  enable it in the entity registry), plus **Playback start**,
+  **Playback speed**, and **Playback skip gaps** controls (also
+  disabled by default). Set them, then open the playback entity:
+  settings apply when the stream opens. An open stream cannot seek
+  or change speed — the gateway has no mid-session seek, so close
+  and reopen it. Speed must be above 0 and at most 32; audio only
+  plays at exactly speed 1. The playback still image is the
+  recorded frame at the start time on XProtect 2025 R3+ (recorded
+  resolution only); older gateways show no playback still, never a
+  live frame dressed up as a past one.
+- **Microphone audio** entity per microphone (disabled by default):
+  listen-only WebRTC audio from that microphone alone, no camera
+  needed (XProtect 2025 R2+).
+- **Location attributes** where XProtect has them set (Smart Map
+  position): latitude, longitude, coverage direction/field of
+  view/depth on camera and device entities. Unset position means
+  no attributes — never a made-up location. There is no map.
 - **Motion**, **Communication**, **Enabled**, and **Recording**
   binary sensors per camera, pushed live over the Event and State
   WebSocket
@@ -44,6 +69,14 @@ feature-detected and simply does not create entities.
 - **PTZ preset** select per PTZ camera — tap a preset name instead
   of typing it (2024 R2+), plus services for presets and absolute
   pan/tilt/zoom position
+- **PTZ move** buttons per camera (up/down/left/right/zoom in/out/
+  home, disabled by default) and continuous-move services, over
+  the gateway WebRTC data channel (XProtect 2025 R1+). Continuous
+  movement always stops by itself after the set duration (at most
+  60 seconds), on the stop service, and when the integration
+  unloads. Milestone does not guarantee command ordering, so a
+  delayed start could in theory run after a stop; the automatic
+  stop bounds that.
 - **Button per user-defined event** on the system device — tap to
   trigger it and run its XProtect rules
 - System device with **Gateway online**, **Open alarms**, and
@@ -67,6 +100,12 @@ feature-detected and simply does not create entities.
   (Professional+ and above)
 - `xprotect.create_evidence_lock` — protect a recording interval
   from deletion (Corporate)
+- `xprotect.set_playback` — set playback start time, speed, and
+  skip-gaps for a camera (applies when the playback entity opens)
+- `xprotect.ptz_move_start` / `xprotect.ptz_move_stop` —
+  continuous PTZ movement with speed and automatic stop
+  (2025 R1+)
+- `xprotect.ptz_move` — one PTZ step or home (2025 R1+)
 
 Alarm services need Alarm Manager (Express+ and above). Bookmarks
 and evidence locks need XProtect 2024 R2+. If your tier does not
@@ -77,11 +116,13 @@ support one, the service fails with a plain message saying so.
 These XProtect Mobile / Smart Client features have no documented
 API Gateway path, so they are not built and not faked:
 
-- **Recorded snapshot** — only the live still above; no documented
-  recorded-frame endpoint
+- **Recording sequences list** — XProtect 2025 R3 adds it to the
+  gateway, but Milestone has not documented the endpoint or fields,
+  so it is not built rather than guessed
 - **Video push** (phone camera into XProtect) — Mobile Server only
 - **Investigations** — Smart Client / Mobile app only
-- **Smart Map** — no documented gateway path for the map itself
+- **Smart Map itself** — device positions are shown as attributes
+  (above); there is no documented gateway path for the map
 - **Access doors** (lock/unlock) — no direct gateway command;
   Milestone's documented route is a user-defined event plus an
   XProtect rule that opens the door, which the event buttons above
@@ -89,11 +130,12 @@ API Gateway path, so they are not built and not faked:
   unverified
 - **Push-to-talk** to speakers — the gateway WebRTC audio path is
   listen-only from a related microphone; no documented send path
-- **Playback in the camera tile** — the gateway supports WebRTC
-  playback, but Home Assistant camera entities are live-only;
-  there is no playback control surface to drive it from
+- **Seeking an open playback stream** — the gateway cannot seek or
+  change speed mid-session; close and reopen the playback entity
+- **Metadata streams** — metadata devices are discovered with
+  communication/enabled state only; no documented gateway stream
 - No Windows/AD login — a basic user is required (below)
-- No video export, no recorded metadata/GPS
+- No video export
 
 ## Requirements
 
@@ -120,7 +162,16 @@ API Gateway path, so they are not built and not faked:
   themselves.
 - Alarms need Express+ or above (Alarm Manager). PTZ presets,
   outputs, bookmarks, and evidence locks need 2024 R2+. WebRTC
-  audio needs 2025 R2+ and an H.264 camera stream.
+  audio and microphone entities need 2025 R2+. PTZ move buttons and
+  services need 2025 R1+. The recorded playback still needs
+  2025 R3+. MJPEG/H.265 gateway streaming needs 2025 R3+ and a
+  browser/app that can play it; older gateways need an H.264
+  camera stream.
+- PTZ move uses a pinned `aiortc` library (Home Assistant installs
+  it automatically) because the move commands travel on a WebRTC
+  data channel that Home Assistant must open itself. If that
+  install fails, the integration will not load — report it with
+  your Home Assistant version.
 
 <!-- ha-marketplace:exclude-start -->
 ## Installation
@@ -259,11 +310,20 @@ logger:
   or server error, diagnostics shows `alarms_supported: null` with
   an `alarms_error`; that is a degraded state to report, not
   Essential+.
-- **Camera tile shows no video** — the camera stream must be
-  H.264, and WebRTC needs a network path between your browser/app
-  and the API Gateway (same LAN, or STUN/TURN configured on the
-  gateway). This path is unproven on a live system; a debug log
-  with the exact XProtect version is the useful report.
+- **Camera tile shows no video** — check the entity's
+  `configured_codecs` attribute: older gateways stream H.264 only,
+  and a non-H.264 camera can connect and still show black video.
+  Masked cameras cannot be used over WebRTC at all. WebRTC also
+  needs a network path between your browser/app and the API
+  Gateway (same LAN, or STUN/TURN configured on the gateway);
+  gateway ICE servers are passed through to the browser. This path
+  is unproven on a live system; a debug log with the exact
+  XProtect version is the useful report.
+- **Playback shows nothing** — check the start time is inside the
+  camera's recording retention, speed is above 0, and remember
+  settings only apply when the playback entity is opened. Very old
+  start times (more than about 24 days before recordings begin)
+  can wrap around on the gateway and show nothing.
 - **Entities unavailable** — the websocket to the gateway dropped
   or its session/subscription was not acknowledged; it reconnects
   with backoff (including after clean closes) and resumes the
@@ -276,7 +336,8 @@ Local network only, to your API Gateway: OAuth2 password grant for a
 bearer token (basic user), Configuration REST API for device
 discovery, PTZ and outputs, Event and State WebSocket for live
 events/state, Events and Alarms REST APIs, Bookmarks and Evidence
-Locks REST APIs, and WebRTC signaling for live video/audio. Event
+Locks REST APIs, and WebRTC signaling for live/playback
+video/audio and PTZ move commands. Event
 types are discovered from your system by name — no hardcoded IDs.
 Credentials are stored only in the Home Assistant config entry.
 

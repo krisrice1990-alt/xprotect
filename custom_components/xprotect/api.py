@@ -40,6 +40,7 @@ try:
         parse_cameras,
         parse_event_types,
         parse_site_id,
+        parse_stream_codecs,
         subscription_filters,
         system_identity,
         url_host,
@@ -62,6 +63,7 @@ except ImportError:  # pragma: no cover - standalone tests
         parse_cameras,
         parse_event_types,
         parse_site_id,
+        parse_stream_codecs,
         subscription_filters,
         system_identity,
         url_host,
@@ -440,6 +442,19 @@ class XProtectClient:
             )
 
     # -- generic device discovery -------------------------------------
+    async def async_camera_stream_codecs(self, camera_id: str) -> list[str]:
+        """Configured codecs; [] (Unknown) when settings unavailable."""
+        try:
+            status, payload = await self._request(
+                "GET",
+                f"/api/rest/v1/cameras/{quote(str(camera_id), safe='')}/settings",
+            )
+        except XProtectError:
+            return []
+        if status != 200:
+            return []
+        return parse_stream_codecs(payload)
+
     async def async_devices(self, resource_type: str):
         """(supported, devices) for one channel type; 404/405/501 = absent."""
         endpoint = DEVICE_ENDPOINTS.get(resource_type, resource_type)
@@ -727,27 +742,46 @@ class XProtectClient:
                 "(evidence locks need XProtect Corporate, 2024 R2+)"
             )
 
+    async def async_camera_snapshot_at(
+        self, camera_id: str, timestamp: str
+    ) -> bytes | None:
+        """Recorded still at a past time (JpegGet task, 2025 R3+).
+
+        Staff-documented: POST cameras/{id}?task=JpegGet with
+        {"timeStamp": ISO8601}. Recorded resolution only. Returns
+        None on older gateways instead of failing the tile.
+        """
+        return await self._async_jpeg_task(
+            camera_id, "JpegGet", {"timeStamp": timestamp}
+        )
+
     async def async_camera_snapshot(
         self, camera_id: str, width: int | None = None, height: int | None = None
     ) -> bytes | None:
-        """Live JPEG via the JpegGetLive camera task (XProtect 2025 R1+).
-
-        None on older gateways or any failure. The exact response envelope
-        is not fully documented, so raw JPEG bytes and base64 JSON forms
-        are both accepted; nothing is faked when neither appears.
-        """
-        import base64
-
+        """Live JPEG via the JpegGetLive camera task (XProtect 2025 R1+)."""
         body: dict[str, Any] = {}
         if width:
             body["width"] = width
         if height:
             body["height"] = height
+        return await self._async_jpeg_task(camera_id, "JpegGetLive", body)
+
+    async def _async_jpeg_task(
+        self, camera_id: str, task: str, body: dict[str, Any]
+    ) -> bytes | None:
+        """Run a JPEG camera task; None on older gateways/failure.
+
+        The exact response envelope is not fully documented, so raw
+        JPEG bytes and base64 JSON forms are both accepted; nothing
+        is faked when neither appears.
+        """
+        import base64
+
         try:
             token = await self.async_token()
             async with self._session.post(
                 f"{self.base_url}/api/rest/v1/cameras/{camera_id}",
-                params={"task": "JpegGetLive"},
+                params={"task": task},
                 json=body or None,
                 headers={
                     "Authorization": f"Bearer {token}",
@@ -792,10 +826,28 @@ class XProtectClient:
         speed: float | None = None,
     ) -> tuple[str, str]:
         """Returns (session_id, offer_sdp)."""
+        session_id, offer, _ice = await self.async_webrtc_create_session_full(
+            device_id,
+            include_audio=include_audio,
+            playback_time=playback_time,
+            skip_gaps=skip_gaps,
+            speed=speed,
+        )
+        return session_id, offer
+
+    async def async_webrtc_create_session_full(
+        self,
+        device_id: str,
+        *,
+        include_audio: bool = True,
+        playback_time: str | None = None,
+        skip_gaps: bool = True,
+        speed: float | None = None,
+    ) -> tuple[str, str, list[dict[str, Any]]]:
+        """Returns (session_id, offer_sdp, ice_servers)."""
         body: dict[str, Any] = {
             "deviceId": str(device_id),
             "includeAudio": include_audio,
-            "iceServers": [],
         }
         if playback_time:
             node: dict[str, Any] = {
@@ -820,7 +872,12 @@ class XProtectClient:
             raise XProtectGatewayError(
                 "WebRTC session reply had no sessionId/offerSDP"
             )
-        return str(session_id), str(offer)
+        ice = data.get("iceServers")
+        return (
+            str(session_id),
+            str(offer),
+            [s for s in ice if isinstance(s, dict)] if isinstance(ice, list) else [],
+        )
 
     async def async_webrtc_send_answer(
         self, session_id: str, answer_sdp: str

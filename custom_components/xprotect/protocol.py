@@ -184,6 +184,7 @@ class Camera:
     enabled: bool = True
     model: str | None = None
     hardware_id: str | None = None
+    gis: dict[str, Any] = field(default_factory=dict)
 
 
 def parse_cameras(payload: Any) -> list[Camera]:
@@ -212,6 +213,7 @@ def parse_cameras(payload: Any) -> list[Camera]:
                 enabled=_truthy(item.get("enabled"), True),
                 model=str(item.get("model") or item.get("deviceModel")) if (item.get("model") or item.get("deviceModel")) else None,
                 hardware_id=hardware_id,
+                gis=parse_gis_fields(item),
             )
         )
     return cameras
@@ -679,6 +681,7 @@ class Device:
     enabled: bool = True
     model: str | None = None
     hardware_id: str | None = None
+    gis: dict[str, Any] = field(default_factory=dict)
 
 
 def _item_name(item: dict[str, Any], fallback: str) -> str:
@@ -722,6 +725,7 @@ def parse_devices(payload: Any, resource_type: str) -> list[Device]:
                 enabled=_truthy(item.get("enabled"), True),
                 model=str(model) if model else None,
                 hardware_id=_item_parent_id(item),
+                gis=parse_gis_fields(item),
             )
         )
     return devices
@@ -959,3 +963,257 @@ def sdp_answer_from_offer(
         out.append(" ".join(m_line))
         out.append(f"a=mid:{_section_mid(other) or index}")
     return "\r\n".join(out) + "\r\n"
+
+
+# -- Playback settings ----------------------------------------------------
+# Gateway playback (2023 R3+, GA 2024 R1): session body carries
+# playbackTimeNode {playbackTime ISO8601, skipGaps bool, speed number}.
+# Speed must be > 0 and <= 32 (no pause, no reverse). Audio in playback
+# only at speed exactly 1.0. No mid-session seek/speed change: a new
+# session is required (Milestone staff, developer forum, Feb 2026).
+
+PLAYBACK_SPEED_MIN = 0.25
+PLAYBACK_SPEED_MAX = 32.0
+
+
+@dataclass
+class PlaybackSettings:
+    start_iso: str | None = None  # ISO 8601; None = one hour ago at open
+    speed: float = 1.0
+    skip_gaps: bool = True
+
+    def validated_speed(self) -> float:
+        speed = float(self.speed)
+        if not (0 < speed <= PLAYBACK_SPEED_MAX):
+            raise ValueError(
+                f"playback speed must be > 0 and <= {PLAYBACK_SPEED_MAX:g}"
+            )
+        return speed
+
+    def session_kwargs(self, default_start_iso: str) -> dict[str, Any]:
+        return {
+            "playback_time": self.start_iso or default_start_iso,
+            "skip_gaps": bool(self.skip_gaps),
+            "speed": self.validated_speed(),
+        }
+
+
+def parse_playback_start(value: Any) -> str | None:
+    """Normalize a user/service datetime to an ISO 8601 string or None."""
+    if value is None:
+        return None
+    if hasattr(value, "isoformat"):
+        text = value.isoformat()
+    else:
+        text = str(value).strip()
+    if not text:
+        return None
+    text = text.replace(" ", "T", 1) if "T" not in text else text
+    from datetime import datetime, timezone
+
+    try:
+        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError as err:
+        raise ValueError(f"not an ISO 8601 time: {value!r}") from err
+    if parsed.tzinfo is None:
+        # A naive time is read as UTC, never silently as local time.
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.isoformat()
+
+
+# -- GIS / Smart Map fields ------------------------------------------------
+# Configuration items carry gisPoint "POINT (LONGITUDE LATITUDE)" (or
+# "POINT EMPTY"), coverageDirection/coverageFieldOfView as fractions of
+# a turn, coverageDepth, icon. Proven for camera/microphone/speaker/
+# metadata class docs; REST JSON is camelCase.
+
+def parse_gis_point(value: Any) -> tuple[float, float] | None:
+    """Return (latitude, longitude) from a WKT POINT, else None."""
+    if not isinstance(value, str):
+        return None
+    match = re.match(
+        r"\s*POINT\s*\(\s*(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)(?:\s+-?\d+(?:\.\d+)?)?\s*\)\s*$",
+        value,
+        re.IGNORECASE,
+    )
+    if not match:
+        return None
+    longitude, latitude = float(match.group(1)), float(match.group(2))
+    if not (-90 <= latitude <= 90 and -180 <= longitude <= 180):
+        return None
+    return latitude, longitude
+
+
+def parse_gis_fields(item: dict[str, Any]) -> dict[str, Any]:
+    """GIS attributes from one configuration item; empty when unset."""
+    out: dict[str, Any] = {}
+    point = parse_gis_point(item.get("gisPoint") or item.get("GisPoint"))
+    if point:
+        out["latitude"], out["longitude"] = point
+    for src, dst in (
+        ("coverageDirection", "coverage_direction"),
+        ("coverageFieldOfView", "coverage_field_of_view"),
+        ("coverageDepth", "coverage_depth"),
+    ):
+        value = item.get(src)
+        # REST payloads carry these as strings on some versions.
+        if isinstance(value, str):
+            try:
+                value = float(value.replace(",", "."))
+            except ValueError:
+                value = None
+        if isinstance(value, (int, float)):
+            out[dst] = float(value)
+    return out
+
+
+# -- WebRTC codec / offer handling -----------------------------------------
+# Live/playback WebRTC is H.264 on older gateways; 2025 R3 adds
+# MJPEG/H.265 at the gateway (browser playback still unproven). The gateway offer SDP is the ground truth per session:
+# detect codecs from rtpmap lines, never assume from the camera model.
+
+def sdp_video_codecs(sdp: str) -> list[str]:
+    codecs: list[str] = []
+    in_video = False
+    for line in sdp.replace("\r\n", "\n").split("\n"):
+        if line.startswith("m="):
+            in_video = line.startswith("m=video")
+        elif in_video and line.startswith("a=rtpmap:"):
+            codec = line.split(None, 1)[-1].split("/")[0].strip().upper()
+            if codec in ("RTX", "RED", "ULPFEC", "FLEXFEC"):
+                continue
+            if codec and codec not in codecs:
+                codecs.append(codec)
+    return codecs
+
+
+def unwrap_webrtc_sdp(value: Any) -> str:
+    """Gateway REST offerSDP may be raw SDP or a JSON-encoded string."""
+    text = str(value or "")
+    stripped = text.strip()
+    if stripped.startswith(("{", '"')):
+        try:
+            import json as _json
+
+            data = _json.loads(stripped)
+            if isinstance(data, str) and data:
+                return data
+            if isinstance(data, dict) and data.get("sdp"):
+                return str(data["sdp"])
+        except ValueError:
+            pass
+    return text
+
+
+# -- PTZ data-channel messages ---------------------------------------------
+# Documented envelope (intro doc + sample code): ApiVersion "1.0".
+# jsonrpc 2.0 is the WebSocket *signaling* envelope, not the data
+# channel; the sample README snippet showing jsonrpc for PTZ is stale.
+# No correlation id: responses match by method only. Ordering of
+# commands is not guaranteed by the gateway (Milestone staff), so
+# callers must bound continuous moves and repeat stop.
+
+PTZ_MOVE_DIRECTIONS = (
+    "home", "upLeft", "up", "upRight", "left", "right",
+    "downLeft", "down", "downRight", "zoomIn", "zoomOut",
+)
+
+
+def _ptz_axis(value: Any, name: str) -> int:
+    ivalue = int(value)
+    if ivalue not in (-1, 0, 1):
+        raise ValueError(f"{name} must be -1, 0 or 1")
+    return ivalue
+
+
+def _ptz_speed(value: Any, name: str) -> float:
+    fvalue = float(value)
+    if not (0.0 <= fvalue <= 1.0):
+        raise ValueError(f"{name} must be between 0 and 1")
+    return fvalue
+
+
+def ptz_message(method: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
+    msg: dict[str, Any] = {
+        "ApiVersion": "1.0",
+        "type": "request",
+        "method": method,
+    }
+    if params is not None:
+        msg["params"] = params
+    return msg
+
+
+def ptz_move_start_message(
+    pan: int = 0, tilt: int = 0, zoom: int = 0,
+    pan_speed: float = 0.5, tilt_speed: float = 0.5,
+    zoom_speed: float = 0.5,
+) -> dict[str, Any]:
+    if not (pan or tilt or zoom):
+        raise ValueError("pan, tilt or zoom must be -1 or 1")
+    return ptz_message("ptzMoveStart", {
+        "pan": _ptz_axis(pan, "pan"),
+        "tilt": _ptz_axis(tilt, "tilt"),
+        "zoom": _ptz_axis(zoom, "zoom"),
+        "panSpeed": _ptz_speed(pan_speed, "pan_speed"),
+        "tiltSpeed": _ptz_speed(tilt_speed, "tilt_speed"),
+        "zoomSpeed": _ptz_speed(zoom_speed, "zoom_speed"),
+    })
+
+
+def ptz_move_stop_message() -> dict[str, Any]:
+    return ptz_message("ptzMoveStop")
+
+
+def ptz_move_message(direction: str) -> dict[str, Any]:
+    if direction not in PTZ_MOVE_DIRECTIONS:
+        raise ValueError(
+            f"direction must be one of {', '.join(PTZ_MOVE_DIRECTIONS)}"
+        )
+    return ptz_message("ptzMove", {"direction": direction})
+
+
+def parse_ptz_response(raw: Any) -> dict[str, Any] | None:
+    """Parse a data-channel response; error casing is unreliable."""
+    if isinstance(raw, (bytes, bytearray)):
+        raw = raw.decode("utf-8", "replace")
+    if isinstance(raw, str):
+        try:
+            import json as _json
+
+            raw = _json.loads(raw)
+        except ValueError:
+            return None
+    if not isinstance(raw, dict) or raw.get("type") != "response":
+        return None
+    return {
+        "method": str(raw.get("method") or ""),
+        "success": bool(raw.get("success")),
+        "data": raw.get("data"),
+        "error": raw.get("error"),
+    }
+
+
+def parse_stream_codecs(payload: Any) -> list[str]:
+    """Configured stream codecs from a camera settings payload.
+
+    Shape (forum-confirmed): {"stream": [{"codec": "h264"}, ...]}.
+    Values jpeg/h264/h265; unknown values pass through uppercased,
+    missing data yields [] so callers show "Unknown", never a guess.
+    Configured codec can differ from the live stream; the WebRTC
+    offer SDP (sdp_video_codecs) is the ground truth per session.
+    """
+    codecs: list[str] = []
+    data = payload.get("data", payload) if isinstance(payload, dict) else {}
+    streams = data.get("stream") or data.get("streams") if isinstance(data, dict) else None
+    if not isinstance(streams, list):
+        return codecs
+    for stream in streams:
+        if not isinstance(stream, dict):
+            continue
+        codec = stream.get("codec") or stream.get("Codec")
+        if codec:
+            name = str(codec).strip().upper().replace(".", "")
+            if name and name not in codecs:
+                codecs.append(name)
+    return codecs

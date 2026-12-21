@@ -15,6 +15,8 @@ class Platform(enum.Enum):
     BINARY_SENSOR = "binary_sensor"
     BUTTON = "button"
     CAMERA = "camera"
+    DATETIME = "datetime"
+    NUMBER = "number"
     SELECT = "select"
     SENSOR = "sensor"
     SWITCH = "switch"
@@ -96,7 +98,7 @@ components = mod("homeassistant.components"); components.__path__ = []
 mod("homeassistant.components.binary_sensor",
     BinarySensorDeviceClass=BinarySensorDeviceClass, BinarySensorEntity=BinarySensorEntity)
 helpers = mod("homeassistant.helpers"); helpers.__path__ = []
-mod("homeassistant.helpers.config_validation", string=str, datetime=lambda v: v)
+mod("homeassistant.helpers.config_validation", string=str, datetime=lambda v: v, boolean=bool)
 mod("homeassistant.helpers.aiohttp_client", async_get_clientsession=lambda hass: hass.session)
 mod("homeassistant.helpers.device_registry", async_get=lambda hass: hass.device_registry,
     DeviceInfo=dict)

@@ -1,4 +1,4 @@
-"""Switches: XProtect outputs (activate/deactivate, 2024 R2+)."""
+"""Switches: XProtect outputs and playback skip-gaps control."""
 
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from .api import XProtectError
 from .coordinator import XProtectCoordinator
 from .entity import XProtectDeviceEntity
+from .playback_controls import XProtectPlaybackControl
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -30,6 +31,13 @@ async def async_setup_entry(
             if device.id not in known:
                 known.add(device.id)
                 entities.append(XProtectOutputSwitch(coordinator, entry, device))
+        for camera in (coordinator.data or {}).values():
+            key = f"playback:{camera.id}"
+            if key not in known:
+                known.add(key)
+                entities.append(
+                    XProtectPlaybackSkipGaps(coordinator, entry, camera)
+                )
         if entities:
             async_add_entities(entities)
 
@@ -60,3 +68,29 @@ class XProtectOutputSwitch(XProtectDeviceEntity, SwitchEntity):
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         await self._task("Deactivate")
+
+
+class XProtectPlaybackSkipGaps(XProtectPlaybackControl, SwitchEntity):
+    """Skip gaps between recorded sequences (applies on open)."""
+
+    _suffix = "playback_skip_gaps"
+    _attr_name = "Playback skip gaps (applies on open)"
+    _attr_icon = "mdi:fast-forward"
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        last = await self.async_get_last_state()
+        if last is not None and last.state in ("on", "off"):
+            self.settings.skip_gaps = last.state == "on"
+
+    @property
+    def is_on(self) -> bool:
+        return self.settings.skip_gaps
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        self.settings.skip_gaps = True
+        self.async_write_ha_state()
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        self.settings.skip_gaps = False
+        self.async_write_ha_state()

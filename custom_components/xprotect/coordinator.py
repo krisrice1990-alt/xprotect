@@ -32,6 +32,7 @@ from .protocol import (
     StateTracker,
     command_error,
     extract_events,
+    PlaybackSettings,
     open_alarm_count,
     scrub,
     system_identity,
@@ -84,6 +85,12 @@ class XProtectCoordinator(DataUpdateCoordinator[dict[str, Camera]]):
         self.alarms: list[dict[str, Any]] = []
         self.open_alarms: int | None = None
         self.ptz_presets: dict[str, list[dict[str, str]]] = {}
+        # Per-camera recorded-playback settings, edited by the
+        # playback control entities / set_playback service and read
+        # when a playback camera entity opens its WebRTC session.
+        self.playback: dict[str, PlaybackSettings] = {}
+        self._ptz_manager = None
+        self.camera_codecs: dict[str, list[str]] = {}
         self.gateway_online: bool | None = None
         self.ws_connected = False
         self.last_error: str | None = None
@@ -113,6 +120,17 @@ class XProtectCoordinator(DataUpdateCoordinator[dict[str, Camera]]):
         for callback in list(self._listeners):
             callback()
 
+    @property
+    def ptz_manager(self):
+        if self._ptz_manager is None:
+            from .ptz_webrtc import PtzMoveManager
+
+            self._ptz_manager = PtzMoveManager(self.client)
+        return self._ptz_manager
+
+    def playback_settings(self, camera_id: str) -> PlaybackSettings:
+        return self.playback.setdefault(camera_id, PlaybackSettings())
+
     # -- polling: cameras + alarms --------------------------------------
     async def _async_update_data(self) -> dict[str, Camera]:
         try:
@@ -141,6 +159,7 @@ class XProtectCoordinator(DataUpdateCoordinator[dict[str, Camera]]):
                     enabled=cam.enabled,
                     model=cam.model,
                     hardware_id=cam.hardware_id,
+                    gis=cam.gis,
                 )
                 for cam in cameras
             }
@@ -194,6 +213,16 @@ class XProtectCoordinator(DataUpdateCoordinator[dict[str, Camera]]):
                 if named:
                     presets[cam.id] = named
             self.ptz_presets = presets
+            # Configured stream codecs, fetched once per camera.
+            # Empty list means Unknown; never guessed from the model.
+            fetch_codecs = getattr(
+                self.client, "async_camera_stream_codecs", None
+            )
+            for cam in enabled:
+                if cam.id not in self.camera_codecs:
+                    self.camera_codecs[cam.id] = (
+                        await fetch_codecs(cam.id) if fetch_codecs else []
+                    )
             supported, alarms = await self.client.async_alarms()
             self.alarms_supported = supported
             self.alarms_error = self.client.last_alarm_error
@@ -251,6 +280,11 @@ class XProtectCoordinator(DataUpdateCoordinator[dict[str, Camera]]):
             )
 
     async def async_stop(self) -> None:
+        if self._ptz_manager is not None:
+            # Disconnect-stop: tell any moving camera to stop first.
+            await self._ptz_manager.async_close_all()
+            self._ptz_manager = None
+        self.camera_codecs: dict[str, list[str]] = {}
         if self._motion_timer:
             self._motion_timer.cancel()
             self._motion_timer = None

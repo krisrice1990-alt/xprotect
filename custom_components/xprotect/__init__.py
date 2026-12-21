@@ -38,19 +38,34 @@ from .const import (
     SERVICE_GET_PTZ_ABSOLUTE_POSITION,
     SERVICE_GET_STORED_EVENTS,
     SERVICE_GOTO_PTZ_PRESET,
+    SERVICE_PTZ_MOVE,
+    SERVICE_PTZ_MOVE_START,
+    SERVICE_PTZ_MOVE_STOP,
+    SERVICE_SET_PLAYBACK,
     SERVICE_SET_PTZ_ABSOLUTE_POSITION,
     SERVICE_TRIGGER_ALARM,
     SERVICE_TRIGGER_USER_DEFINED_EVENT,
     SERVICE_UPDATE_ALARM,
 )
 from .coordinator import XProtectCoordinator
-from .protocol import canonical_host, normalize_id, resolve_named_id, system_identity
+from .protocol import (
+    PLAYBACK_SPEED_MAX,
+    canonical_host,
+    normalize_id,
+    parse_playback_start,
+    ptz_move_message,
+    ptz_move_start_message,
+    resolve_named_id,
+    system_identity,
+)
 
 _LOGGER = logging.getLogger(__name__)
 PLATFORMS = [
     Platform.BINARY_SENSOR,
     Platform.BUTTON,
     Platform.CAMERA,
+    Platform.DATETIME,
+    Platform.NUMBER,
     Platform.SELECT,
     Platform.SENSOR,
     Platform.SWITCH,
@@ -494,6 +509,63 @@ def _async_register_services(hass: HomeAssistant) -> None:
         except XProtectError as err:
             raise HomeAssistantError(str(err)) from err
 
+    async def _set_playback(call: ServiceCall) -> None:
+        camera_id = _camera_id(call)
+        coordinator = _pick_coordinator(hass, call, camera_id)
+        settings = coordinator.playback_settings(camera_id)
+        if call.data.get("start_time") is not None:
+            settings.start_iso = parse_playback_start(call.data["start_time"])
+        if call.data.get("speed") is not None:
+            speed = float(call.data["speed"])
+            if not (0 < speed <= PLAYBACK_SPEED_MAX):
+                raise HomeAssistantError(
+                    f"Playback speed must be > 0 and <= {PLAYBACK_SPEED_MAX:g}"
+                )
+            settings.speed = speed
+        if call.data.get("skip_gaps") is not None:
+            settings.skip_gaps = bool(call.data["skip_gaps"])
+        coordinator._notify()
+
+    async def _ptz_move_start(call: ServiceCall) -> None:
+        camera_id = _camera_id(call)
+        coordinator = _pick_coordinator(hass, call, camera_id)
+        try:
+            message = ptz_move_start_message(
+                pan=int(call.data.get("pan", 0)),
+                tilt=int(call.data.get("tilt", 0)),
+                zoom=int(call.data.get("zoom", 0)),
+                pan_speed=float(call.data.get("pan_speed", 0.5)),
+                tilt_speed=float(call.data.get("tilt_speed", 0.5)),
+                zoom_speed=float(call.data.get("zoom_speed", 0.5)),
+            )
+            await coordinator.ptz_manager.async_move_start(
+                camera_id,
+                message,
+                duration=float(call.data.get("duration", 10)),
+            )
+        except (ValueError, XProtectError) as err:
+            raise HomeAssistantError(str(err)) from err
+
+    async def _ptz_move_stop(call: ServiceCall) -> None:
+        camera_id = _camera_id(call)
+        coordinator = _pick_coordinator(hass, call, camera_id)
+        try:
+            await coordinator.ptz_manager.async_move_stop(camera_id)
+        except XProtectError as err:
+            raise HomeAssistantError(str(err)) from err
+
+    async def _ptz_move(call: ServiceCall) -> dict:
+        camera_id = _camera_id(call)
+        coordinator = _pick_coordinator(hass, call, camera_id)
+        try:
+            message = ptz_move_message(str(call.data["direction"]))
+            response = await coordinator.ptz_manager.async_move_step(
+                camera_id, message
+            )
+        except (ValueError, XProtectError) as err:
+            raise HomeAssistantError(str(err)) from err
+        return {"response": response}
+
     entry_field = {vol.Optional("config_entry_id"): cv.string}
     camera_fields = {vol.Required("camera_id"): cv.string, **entry_field}
     registrations = [
@@ -624,6 +696,50 @@ def _async_register_services(hass: HomeAssistant) -> None:
                 }
             ),
             SupportsResponse.NONE,
+        ),
+        (
+            SERVICE_SET_PLAYBACK,
+            _set_playback,
+            vol.Schema(
+                {
+                    **camera_fields,
+                    vol.Optional("start_time"): cv.datetime,
+                    vol.Optional("speed"): vol.Coerce(float),
+                    vol.Optional("skip_gaps"): cv.boolean,
+                }
+            ),
+            SupportsResponse.NONE,
+        ),
+        (
+            SERVICE_PTZ_MOVE_START,
+            _ptz_move_start,
+            vol.Schema(
+                {
+                    **camera_fields,
+                    vol.Optional("pan", default=0): vol.Coerce(int),
+                    vol.Optional("tilt", default=0): vol.Coerce(int),
+                    vol.Optional("zoom", default=0): vol.Coerce(int),
+                    vol.Optional("pan_speed", default=0.5): vol.Coerce(float),
+                    vol.Optional("tilt_speed", default=0.5): vol.Coerce(float),
+                    vol.Optional("zoom_speed", default=0.5): vol.Coerce(float),
+                    vol.Optional("duration", default=10): vol.Coerce(float),
+                }
+            ),
+            SupportsResponse.NONE,
+        ),
+        (
+            SERVICE_PTZ_MOVE_STOP,
+            _ptz_move_stop,
+            vol.Schema(camera_fields),
+            SupportsResponse.NONE,
+        ),
+        (
+            SERVICE_PTZ_MOVE,
+            _ptz_move,
+            vol.Schema(
+                {**camera_fields, vol.Required("direction"): cv.string}
+            ),
+            SupportsResponse.OPTIONAL,
         ),
     ]
     for service, handler, schema, supports_response in registrations:
