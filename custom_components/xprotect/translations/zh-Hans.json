@@ -1,0 +1,471 @@
+{
+  "config": {
+    "abort": {
+      "already_configured": "此XProtect系统已配置。",
+      "reauth_successful": "已重新连接到XProtect。",
+      "reconfigure_successful": "XProtect连接已更新。"
+    },
+    "error": {
+      "cannot_connect": "无法连接XProtect服务器。请检查主机、端口和HTTPS设置。",
+      "invalid_auth": "登录被拒绝。请检查基本用户名和密码。",
+      "no_gateway": "已连接，但API Gateway未按预期响应、无法确认事件类型/websocket，或用户没有权限。请检查API Gateway和角色权限。",
+      "unknown": "意外错误。请启用调试日志并检查日志。",
+      "already_configured": "此XProtect系统已配置。",
+      "invalid_host": "请输入纯主机/IP地址（Host字段中不要包含http://、路径或端口）。",
+      "no_cameras": "此用户看不到任何已启用的摄像机。请检查XProtect中的角色权限。",
+      "wrong_system": "该地址是另一个XProtect系统。请对该系统条目使用重新配置。"
+    },
+    "step": {
+      "reauth_confirm": {
+        "data": {
+          "username": "基本用户名",
+          "password": "密码"
+        },
+        "description": "您的XProtect登录已失效。请输入同一系统的基本用户名和密码。要更改主机/端口，请取消并使用重新配置。",
+        "title": "重新连接到XProtect"
+      },
+      "reconfigure": {
+        "data": {
+          "host": "主机 / IP地址",
+          "password": "密码",
+          "port": "端口",
+          "use_ssl": "使用HTTPS",
+          "username": "基本用户名",
+          "verify_ssl": "验证SSL证书"
+        },
+        "title": "更改XProtect连接",
+        "description": "更改同一XProtect系统的连接。警告：关闭HTTPS会以明文在网络上发送密码和令牌。关闭验证SSL会移除对假服务器的保护。"
+      },
+      "user": {
+        "data": {
+          "host": "主机 / IP地址",
+          "password": "密码",
+          "port": "端口",
+          "use_ssl": "使用HTTPS",
+          "username": "基本用户名",
+          "verify_ssl": "验证SSL证书"
+        },
+        "description": "输入XProtect API Gateway地址和基本用户。在Management Client的安全 > 基本用户中创建基本用户，并让其角色访问您的摄像机。不支持Windows/AD用户。警告：关闭HTTPS会以明文在网络上发送密码和令牌。关闭验证SSL会移除对假服务器的保护。",
+        "title": "连接到XProtect"
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "data": {
+          "motion_off_delay": "无停止事件时的移动关闭延迟（秒）",
+          "scan_interval": "摄像机列表刷新（秒）"
+        },
+        "title": "XProtect选项"
+      }
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "motion": {
+        "name": "移动"
+      },
+      "communication": {
+        "name": "通信"
+      },
+      "alarm": {
+        "name": "警报"
+      },
+      "enabled": {
+        "name": "已启用"
+      },
+      "recording": {
+        "name": "录像"
+      },
+      "gateway_online": {
+        "name": "网关在线"
+      },
+      "input": {
+        "name": "输入"
+      }
+    },
+    "button": {
+      "trigger": {
+        "name": "触发"
+      },
+      "ptz_up": {
+        "name": "PTZ上"
+      },
+      "ptz_down": {
+        "name": "PTZ下"
+      },
+      "ptz_left": {
+        "name": "PTZ左"
+      },
+      "ptz_right": {
+        "name": "PTZ右"
+      },
+      "ptz_zoom_in": {
+        "name": "PTZ放大"
+      },
+      "ptz_zoom_out": {
+        "name": "PTZ缩小"
+      },
+      "ptz_home": {
+        "name": "PTZ主页"
+      }
+    },
+    "camera": {
+      "playback": {
+        "name": "回放"
+      },
+      "audio": {
+        "name": "音频"
+      }
+    },
+    "datetime": {
+      "playback_start": {
+        "name": "回放开始（打开时应用）"
+      }
+    },
+    "number": {
+      "playback_speed": {
+        "name": "回放速度（打开时应用）"
+      }
+    },
+    "select": {
+      "ptz_preset": {
+        "name": "PTZ预置位"
+      }
+    },
+    "sensor": {
+      "open_alarms": {
+        "name": "打开的警报"
+      },
+      "last_alarm": {
+        "name": "最新警报"
+      }
+    },
+    "switch": {
+      "output": {
+        "name": "输出"
+      },
+      "playback_skip_gaps": {
+        "name": "回放跳过间隙（打开时应用）"
+      }
+    }
+  },
+  "services": {
+    "goto_ptz_preset": {
+      "name": "转到PTZ预置位",
+      "description": "将PTZ摄像机移动到XProtect中定义的预置位（需要XProtect 2024 R2或更新版本）。",
+      "fields": {
+        "camera_id": {
+          "name": "摄像机ID",
+          "description": "XProtect摄像机ID（诊断中显示为camera_id）。"
+        },
+        "preset": {
+          "name": "预置位",
+          "description": "XProtect中定义的PTZ预置位名称，或其预置位ID。"
+        },
+        "config_entry_id": {
+          "name": "配置条目ID",
+          "description": "可选。仅当同一摄像机ID存在于多个XProtect条目时才需要。"
+        }
+      }
+    },
+    "set_ptz_absolute_position": {
+      "name": "设置PTZ绝对位置",
+      "description": "将PTZ摄像机移动到平移/倾斜/变焦绝对坐标（需要XProtect 2024 R2或更新版本）。",
+      "fields": {
+        "camera_id": {
+          "name": "摄像机ID"
+        },
+        "pan": {
+          "name": "平移",
+          "description": "绝对平移值，通常为-1到1。"
+        },
+        "tilt": {
+          "name": "倾斜",
+          "description": "绝对倾斜值，通常为-1到1。"
+        },
+        "zoom": {
+          "name": "变焦",
+          "description": "绝对变焦值，通常为0到1。"
+        },
+        "config_entry_id": {
+          "name": "配置条目ID"
+        }
+      }
+    },
+    "get_ptz_absolute_position": {
+      "name": "获取PTZ绝对位置",
+      "description": "读取PTZ摄像机的平移/倾斜/变焦绝对坐标（需要XProtect 2024 R2或更新版本）。",
+      "fields": {
+        "camera_id": {
+          "name": "摄像机ID"
+        },
+        "config_entry_id": {
+          "name": "配置条目ID"
+        }
+      }
+    },
+    "trigger_user_defined_event": {
+      "name": "触发用户定义事件",
+      "description": "触发XProtect中的用户定义事件，运行其规则。",
+      "fields": {
+        "event": {
+          "name": "事件",
+          "description": "XProtect中定义的用户定义事件名称，或其ID。"
+        },
+        "config_entry_id": {
+          "name": "配置条目ID"
+        }
+      }
+    },
+    "get_stored_events": {
+      "name": "获取存储的事件",
+      "description": "从XProtect检索存储的事件，最新优先。",
+      "fields": {
+        "page": {
+          "name": "页"
+        },
+        "size": {
+          "name": "大小",
+          "description": "每页事件数。"
+        },
+        "config_entry_id": {
+          "name": "配置条目ID"
+        }
+      }
+    },
+    "acknowledge_alarm": {
+      "name": "确认警报",
+      "description": "将警报设为进行中状态（需要Alarm Manager、Express+或更高版本）。",
+      "fields": {
+        "alarm_id": {
+          "name": "警报ID",
+          "description": "警报ID，显示在最新警报传感器属性中。"
+        },
+        "comment": {
+          "name": "注释"
+        },
+        "config_entry_id": {
+          "name": "配置条目ID"
+        }
+      }
+    },
+    "close_alarm": {
+      "name": "关闭警报",
+      "description": "将警报设为已关闭状态（需要Alarm Manager、Express+或更高版本）。",
+      "fields": {
+        "alarm_id": {
+          "name": "警报ID"
+        },
+        "comment": {
+          "name": "注释"
+        },
+        "reason_for_closing": {
+          "name": "关闭原因"
+        },
+        "config_entry_id": {
+          "name": "配置条目ID"
+        }
+      }
+    },
+    "update_alarm": {
+      "name": "更新警报",
+      "description": "按名称或ID更改警报状态和/或优先级（需要Alarm Manager、Express+或更高版本）。",
+      "fields": {
+        "alarm_id": {
+          "name": "警报ID"
+        },
+        "state": {
+          "name": "状态",
+          "description": "XProtect中定义的警报状态名称，或其ID。"
+        },
+        "priority": {
+          "name": "优先级",
+          "description": "XProtect中定义的警报优先级名称，或其ID。"
+        },
+        "comment": {
+          "name": "注释"
+        },
+        "reason_for_closing": {
+          "name": "关闭原因"
+        },
+        "config_entry_id": {
+          "name": "配置条目ID"
+        }
+      }
+    },
+    "trigger_alarm": {
+      "name": "触发警报",
+      "description": "在摄像机上创建新警报（需要Alarm Manager、Express+或更高版本）。",
+      "fields": {
+        "camera_id": {
+          "name": "摄像机ID"
+        },
+        "name": {
+          "name": "名称"
+        },
+        "message": {
+          "name": "消息"
+        },
+        "config_entry_id": {
+          "name": "配置条目ID"
+        }
+      }
+    },
+    "create_bookmark": {
+      "name": "创建书签",
+      "description": "在摄像机录像上创建书签（需要XProtect Professional+或更高版本，2024 R2+）。",
+      "fields": {
+        "camera_id": {
+          "name": "摄像机ID"
+        },
+        "header": {
+          "name": "标题"
+        },
+        "description": {
+          "name": "描述"
+        },
+        "time_triggered": {
+          "name": "触发时间"
+        },
+        "time_begin": {
+          "name": "开始时间",
+          "description": "可选。默认为触发时间。"
+        },
+        "time_end": {
+          "name": "结束时间",
+          "description": "可选。默认为触发时间。"
+        },
+        "reference": {
+          "name": "参考"
+        },
+        "config_entry_id": {
+          "name": "配置条目ID"
+        }
+      }
+    },
+    "create_evidence_lock": {
+      "name": "创建证据锁定",
+      "description": "保护录像区间不被删除（需要XProtect Corporate，2024 R2+）。",
+      "fields": {
+        "camera_id": {
+          "name": "摄像机ID"
+        },
+        "header": {
+          "name": "标题"
+        },
+        "description": {
+          "name": "描述"
+        },
+        "tag_time": {
+          "name": "标记时间"
+        },
+        "start_time": {
+          "name": "开始时间",
+          "description": "可选。默认为标记时间。"
+        },
+        "end_time": {
+          "name": "结束时间",
+          "description": "可选。默认为标记时间。"
+        },
+        "retention_expire": {
+          "name": "保留到期",
+          "description": "可选。证据锁定本身到期的时间。"
+        },
+        "reference": {
+          "name": "参考"
+        },
+        "config_entry_id": {
+          "name": "配置条目ID"
+        }
+      }
+    },
+    "set_playback": {
+      "name": "设置回放",
+      "description": "设置摄像机录像回放的开始时间、速度和跳过间隙。打开回放摄像机实体时应用；已打开的流不会定位。",
+      "fields": {
+        "camera_id": {
+          "name": "摄像机ID"
+        },
+        "start_time": {
+          "name": "开始时间"
+        },
+        "speed": {
+          "name": "速度",
+          "description": "回放速度，大于0且最多32。音频仅在恰好为1时播放。"
+        },
+        "skip_gaps": {
+          "name": "跳过间隙"
+        },
+        "config_entry_id": {
+          "name": "配置条目ID"
+        }
+      }
+    },
+    "ptz_move_start": {
+      "name": "开始PTZ移动",
+      "description": "开始连续PTZ移动（需要XProtect 2025 R1或更新版本）。移动在持续时间后自动停止，最多60秒。",
+      "fields": {
+        "camera_id": {
+          "name": "摄像机ID"
+        },
+        "pan": {
+          "name": "平移",
+          "description": "-1左，0无，1右。"
+        },
+        "tilt": {
+          "name": "倾斜",
+          "description": "-1上，0无，1下。"
+        },
+        "zoom": {
+          "name": "变焦",
+          "description": "-1缩小，0无，1放大。"
+        },
+        "pan_speed": {
+          "name": "平移速度"
+        },
+        "tilt_speed": {
+          "name": "倾斜速度"
+        },
+        "zoom_speed": {
+          "name": "变焦速度"
+        },
+        "duration": {
+          "name": "持续秒数",
+          "description": "在此秒数后自动停止，最多60。"
+        },
+        "config_entry_id": {
+          "name": "配置条目ID"
+        }
+      }
+    },
+    "ptz_move_stop": {
+      "name": "停止PTZ移动",
+      "description": "停止连续PTZ移动（需要XProtect 2025 R1或更新版本）。",
+      "fields": {
+        "camera_id": {
+          "name": "摄像机ID"
+        },
+        "config_entry_id": {
+          "name": "配置条目ID"
+        }
+      }
+    },
+    "ptz_move": {
+      "name": "PTZ移动步进",
+      "description": "一次PTZ移动步进或主页（需要XProtect 2025 R1或更新版本）。",
+      "fields": {
+        "camera_id": {
+          "name": "摄像机ID"
+        },
+        "direction": {
+          "name": "方向"
+        },
+        "config_entry_id": {
+          "name": "配置条目ID"
+        }
+      }
+    }
+  }
+}

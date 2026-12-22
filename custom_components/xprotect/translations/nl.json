@@ -1,0 +1,471 @@
+{
+  "config": {
+    "abort": {
+      "already_configured": "Dit XProtect-systeem is al geconfigureerd.",
+      "reauth_successful": "Opnieuw verbonden met XProtect.",
+      "reconfigure_successful": "XProtect-verbinding bijgewerkt."
+    },
+    "error": {
+      "cannot_connect": "Kan de XProtect-server niet bereiken. Controleer host, poort en HTTPS-instelling.",
+      "invalid_auth": "Inloggen geweigerd. Controleer basisgebruikersnaam en wachtwoord.",
+      "no_gateway": "Verbonden, maar de API Gateway antwoordde niet zoals verwacht, gebeurtenistypen/websocket konden niet worden aangetoond of de gebruiker heeft geen toestemming. Controleer de API Gateway en rolrechten.",
+      "unknown": "Onverwachte fout. Schakel debug-logging in en controleer het logboek.",
+      "already_configured": "Dit XProtect-systeem is al geconfigureerd.",
+      "invalid_host": "Voer alleen een host/IP-adres in (geen http://, pad of poort in het Host-veld).",
+      "no_cameras": "Er zijn geen ingeschakelde camera's zichtbaar voor deze gebruiker. Controleer de rolrechten in XProtect.",
+      "wrong_system": "Dat adres is een ander XProtect-systeem. Gebruik Opnieuw configureren bij die systeemvermelding."
+    },
+    "step": {
+      "reauth_confirm": {
+        "data": {
+          "username": "Basisgebruikersnaam",
+          "password": "Wachtwoord"
+        },
+        "description": "Uw XProtect-login werkt niet meer. Voer basisgebruikersnaam en wachtwoord voor hetzelfde systeem in. Om host/poort te wijzigen, annuleert u en gebruikt u Opnieuw configureren.",
+        "title": "Opnieuw verbinden met XProtect"
+      },
+      "reconfigure": {
+        "data": {
+          "host": "Host / IP-adres",
+          "password": "Wachtwoord",
+          "port": "Poort",
+          "use_ssl": "HTTPS gebruiken",
+          "username": "Basisgebruikersnaam",
+          "verify_ssl": "SSL-certificaat controleren"
+        },
+        "title": "XProtect-verbinding wijzigen",
+        "description": "Wijzig de verbinding voor ditzelfde XProtect-systeem. Waarschuwing: HTTPS uit stuurt wachtwoord en token in klare tekst over uw netwerk. SSL controleren uit verwijdert bescherming tegen een nepserver."
+      },
+      "user": {
+        "data": {
+          "host": "Host / IP-adres",
+          "password": "Wachtwoord",
+          "port": "Poort",
+          "use_ssl": "HTTPS gebruiken",
+          "username": "Basisgebruikersnaam",
+          "verify_ssl": "SSL-certificaat controleren"
+        },
+        "description": "Voer het adres van uw XProtect API Gateway en een basisgebruiker in. Maak de basisgebruiker in Management Client onder Beveiliging > Basisgebruikers en geef zijn rol toegang tot uw camera's. Windows/AD-gebruikers worden niet ondersteund. Waarschuwing: HTTPS uit stuurt wachtwoord en token in klare tekst over uw netwerk. SSL controleren uit verwijdert bescherming tegen een nepserver.",
+        "title": "Verbinden met XProtect"
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "data": {
+          "motion_off_delay": "Beweging-uit-vertraging zonder stopgebeurtenis (seconden)",
+          "scan_interval": "Cameralijst vernieuwen (seconden)"
+        },
+        "title": "XProtect-opties"
+      }
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "motion": {
+        "name": "Beweging"
+      },
+      "communication": {
+        "name": "Communicatie"
+      },
+      "alarm": {
+        "name": "Alarm"
+      },
+      "enabled": {
+        "name": "Ingeschakeld"
+      },
+      "recording": {
+        "name": "Opname"
+      },
+      "gateway_online": {
+        "name": "Gateway online"
+      },
+      "input": {
+        "name": "Ingang"
+      }
+    },
+    "button": {
+      "trigger": {
+        "name": "Activeren"
+      },
+      "ptz_up": {
+        "name": "PTZ omhoog"
+      },
+      "ptz_down": {
+        "name": "PTZ omlaag"
+      },
+      "ptz_left": {
+        "name": "PTZ links"
+      },
+      "ptz_right": {
+        "name": "PTZ rechts"
+      },
+      "ptz_zoom_in": {
+        "name": "PTZ inzoomen"
+      },
+      "ptz_zoom_out": {
+        "name": "PTZ uitzoomen"
+      },
+      "ptz_home": {
+        "name": "PTZ home"
+      }
+    },
+    "camera": {
+      "playback": {
+        "name": "Afspelen"
+      },
+      "audio": {
+        "name": "Audio"
+      }
+    },
+    "datetime": {
+      "playback_start": {
+        "name": "Afspelstart (geldt bij openen)"
+      }
+    },
+    "number": {
+      "playback_speed": {
+        "name": "Afspelsnelheid (geldt bij openen)"
+      }
+    },
+    "select": {
+      "ptz_preset": {
+        "name": "PTZ-preset"
+      }
+    },
+    "sensor": {
+      "open_alarms": {
+        "name": "Open alarmen"
+      },
+      "last_alarm": {
+        "name": "Laatste alarm"
+      }
+    },
+    "switch": {
+      "output": {
+        "name": "Uitgang"
+      },
+      "playback_skip_gaps": {
+        "name": "Afspelgaten overslaan (geldt bij openen)"
+      }
+    }
+  },
+  "services": {
+    "goto_ptz_preset": {
+      "name": "Ga naar PTZ-preset",
+      "description": "Beweeg een PTZ-camera naar een in XProtect gedefinieerde preset (vereist XProtect 2024 R2 of nieuwer).",
+      "fields": {
+        "camera_id": {
+          "name": "Camera-ID",
+          "description": "De XProtect-camera-ID (getoond als camera_id in diagnostiek)."
+        },
+        "preset": {
+          "name": "Preset",
+          "description": "Naam van de in XProtect gedefinieerde PTZ-preset, of de preset-ID."
+        },
+        "config_entry_id": {
+          "name": "Configuratievermelding-ID",
+          "description": "Optioneel. Alleen vereist als dezelfde camera-ID in meerdere XProtect-vermeldingen bestaat."
+        }
+      }
+    },
+    "set_ptz_absolute_position": {
+      "name": "Absolute PTZ-positie instellen",
+      "description": "Beweeg een PTZ-camera naar absolute pan/tilt/zoom-coördinaten (vereist XProtect 2024 R2 of nieuwer).",
+      "fields": {
+        "camera_id": {
+          "name": "Camera-ID"
+        },
+        "pan": {
+          "name": "Pannen",
+          "description": "Absolute panwaarde, meestal -1 tot 1."
+        },
+        "tilt": {
+          "name": "Kantelen",
+          "description": "Absolute kantelwaarde, meestal -1 tot 1."
+        },
+        "zoom": {
+          "name": "Zoom",
+          "description": "Absolute zoomwaarde, meestal 0 tot 1."
+        },
+        "config_entry_id": {
+          "name": "Configuratievermelding-ID"
+        }
+      }
+    },
+    "get_ptz_absolute_position": {
+      "name": "Absolute PTZ-positie ophalen",
+      "description": "Lees de absolute pan/tilt/zoom-coördinaten van een PTZ-camera (vereist XProtect 2024 R2 of nieuwer).",
+      "fields": {
+        "camera_id": {
+          "name": "Camera-ID"
+        },
+        "config_entry_id": {
+          "name": "Configuratievermelding-ID"
+        }
+      }
+    },
+    "trigger_user_defined_event": {
+      "name": "Gebruikersgedefinieerde gebeurtenis activeren",
+      "description": "Activeer een gebruikersgedefinieerde gebeurtenis in XProtect en voer de regels uit.",
+      "fields": {
+        "event": {
+          "name": "Gebeurtenis",
+          "description": "Naam van de in XProtect gedefinieerde gebruikersgebeurtenis, of de ID."
+        },
+        "config_entry_id": {
+          "name": "Configuratievermelding-ID"
+        }
+      }
+    },
+    "get_stored_events": {
+      "name": "Opgeslagen gebeurtenissen ophalen",
+      "description": "Haal opgeslagen gebeurtenissen uit XProtect op, nieuwste eerst.",
+      "fields": {
+        "page": {
+          "name": "Pagina"
+        },
+        "size": {
+          "name": "Grootte",
+          "description": "Aantal gebeurtenissen per pagina."
+        },
+        "config_entry_id": {
+          "name": "Configuratievermelding-ID"
+        }
+      }
+    },
+    "acknowledge_alarm": {
+      "name": "Alarm bevestigen",
+      "description": "Zet een alarm op status In behandeling (vereist Alarm Manager, Express+ of hoger).",
+      "fields": {
+        "alarm_id": {
+          "name": "Alarm-ID",
+          "description": "Alarm-ID, getoond in de attributen van de sensor Laatste alarm."
+        },
+        "comment": {
+          "name": "Opmerking"
+        },
+        "config_entry_id": {
+          "name": "Configuratievermelding-ID"
+        }
+      }
+    },
+    "close_alarm": {
+      "name": "Alarm sluiten",
+      "description": "Zet een alarm op status Gesloten (vereist Alarm Manager, Express+ of hoger).",
+      "fields": {
+        "alarm_id": {
+          "name": "Alarm-ID"
+        },
+        "comment": {
+          "name": "Opmerking"
+        },
+        "reason_for_closing": {
+          "name": "Reden voor sluiten"
+        },
+        "config_entry_id": {
+          "name": "Configuratievermelding-ID"
+        }
+      }
+    },
+    "update_alarm": {
+      "name": "Alarm bijwerken",
+      "description": "Wijzig status en/of prioriteit van een alarm op naam of ID (vereist Alarm Manager, Express+ of hoger).",
+      "fields": {
+        "alarm_id": {
+          "name": "Alarm-ID"
+        },
+        "state": {
+          "name": "Status",
+          "description": "Naam van de in XProtect gedefinieerde alarmstatus, of de ID."
+        },
+        "priority": {
+          "name": "Prioriteit",
+          "description": "Naam van de in XProtect gedefinieerde alarmprioriteit, of de ID."
+        },
+        "comment": {
+          "name": "Opmerking"
+        },
+        "reason_for_closing": {
+          "name": "Reden voor sluiten"
+        },
+        "config_entry_id": {
+          "name": "Configuratievermelding-ID"
+        }
+      }
+    },
+    "trigger_alarm": {
+      "name": "Alarm activeren",
+      "description": "Maak een nieuw alarm op een camera (vereist Alarm Manager, Express+ of hoger).",
+      "fields": {
+        "camera_id": {
+          "name": "Camera-ID"
+        },
+        "name": {
+          "name": "Naam"
+        },
+        "message": {
+          "name": "Bericht"
+        },
+        "config_entry_id": {
+          "name": "Configuratievermelding-ID"
+        }
+      }
+    },
+    "create_bookmark": {
+      "name": "Bladwijzer maken",
+      "description": "Maak een bladwijzer op de opname van een camera (vereist XProtect Professional+ of hoger, 2024 R2+).",
+      "fields": {
+        "camera_id": {
+          "name": "Camera-ID"
+        },
+        "header": {
+          "name": "Kop"
+        },
+        "description": {
+          "name": "Beschrijving"
+        },
+        "time_triggered": {
+          "name": "Activeringstijd"
+        },
+        "time_begin": {
+          "name": "Begintijd",
+          "description": "Optioneel. Standaard de activeringstijd."
+        },
+        "time_end": {
+          "name": "Eindtijd",
+          "description": "Optioneel. Standaard de activeringstijd."
+        },
+        "reference": {
+          "name": "Referentie"
+        },
+        "config_entry_id": {
+          "name": "Configuratievermelding-ID"
+        }
+      }
+    },
+    "create_evidence_lock": {
+      "name": "Bewijsvergrendeling maken",
+      "description": "Bescherm een opname-interval tegen verwijderen (vereist XProtect Corporate, 2024 R2+).",
+      "fields": {
+        "camera_id": {
+          "name": "Camera-ID"
+        },
+        "header": {
+          "name": "Kop"
+        },
+        "description": {
+          "name": "Beschrijving"
+        },
+        "tag_time": {
+          "name": "Tagtijd"
+        },
+        "start_time": {
+          "name": "Starttijd",
+          "description": "Optioneel. Standaard de tagtijd."
+        },
+        "end_time": {
+          "name": "Eindtijd",
+          "description": "Optioneel. Standaard de tagtijd."
+        },
+        "retention_expire": {
+          "name": "Bewaarverval",
+          "description": "Optioneel. Wanneer de bewijsvergrendeling zelf vervalt."
+        },
+        "reference": {
+          "name": "Referentie"
+        },
+        "config_entry_id": {
+          "name": "Configuratievermelding-ID"
+        }
+      }
+    },
+    "set_playback": {
+      "name": "Afspelen instellen",
+      "description": "Stel starttijd, snelheid en gaten overslaan van opgenomen afspelen van een camera in. Geldt bij openen van de afspeel-camera-entiteit; een open stream zoekt niet.",
+      "fields": {
+        "camera_id": {
+          "name": "Camera-ID"
+        },
+        "start_time": {
+          "name": "Starttijd"
+        },
+        "speed": {
+          "name": "Snelheid",
+          "description": "Afspelsnelheid, boven 0 en hoogstens 32. Audio speelt alleen bij precies 1."
+        },
+        "skip_gaps": {
+          "name": "Gaten overslaan"
+        },
+        "config_entry_id": {
+          "name": "Configuratievermelding-ID"
+        }
+      }
+    },
+    "ptz_move_start": {
+      "name": "PTZ-beweging starten",
+      "description": "Start continue PTZ-beweging (vereist XProtect 2025 R1 of nieuwer). Beweging stopt automatisch na de duur, hoogstens 60 seconden.",
+      "fields": {
+        "camera_id": {
+          "name": "Camera-ID"
+        },
+        "pan": {
+          "name": "Pannen",
+          "description": "-1 links, 0 geen, 1 rechts."
+        },
+        "tilt": {
+          "name": "Kantelen",
+          "description": "-1 omhoog, 0 geen, 1 omlaag."
+        },
+        "zoom": {
+          "name": "Zoom",
+          "description": "-1 uit, 0 geen, 1 in."
+        },
+        "pan_speed": {
+          "name": "Pansnelheid"
+        },
+        "tilt_speed": {
+          "name": "Kantelsnelheid"
+        },
+        "zoom_speed": {
+          "name": "Zoomsnelheid"
+        },
+        "duration": {
+          "name": "Duur in seconden",
+          "description": "Automatische stop na dit aantal seconden, hoogstens 60."
+        },
+        "config_entry_id": {
+          "name": "Configuratievermelding-ID"
+        }
+      }
+    },
+    "ptz_move_stop": {
+      "name": "PTZ-beweging stoppen",
+      "description": "Stop continue PTZ-beweging (vereist XProtect 2025 R1 of nieuwer).",
+      "fields": {
+        "camera_id": {
+          "name": "Camera-ID"
+        },
+        "config_entry_id": {
+          "name": "Configuratievermelding-ID"
+        }
+      }
+    },
+    "ptz_move": {
+      "name": "PTZ-bewegingsstap",
+      "description": "Eén PTZ-bewegingsstap of home (vereist XProtect 2025 R1 of nieuwer).",
+      "fields": {
+        "camera_id": {
+          "name": "Camera-ID"
+        },
+        "direction": {
+          "name": "Richting"
+        },
+        "config_entry_id": {
+          "name": "Configuratievermelding-ID"
+        }
+      }
+    }
+  }
+}

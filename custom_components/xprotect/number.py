@@ -40,7 +40,7 @@ async def async_setup_entry(
 
 class XProtectPlaybackSpeed(XProtectPlaybackControl, NumberEntity):
     _suffix = "playback_speed"
-    _attr_name = "Playback speed (applies on open)"
+    _attr_translation_key = "playback_speed"
     _attr_icon = "mdi:play-speed"
     _attr_native_min_value = PLAYBACK_SPEED_MIN
     _attr_native_max_value = PLAYBACK_SPEED_MAX

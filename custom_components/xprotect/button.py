@@ -63,7 +63,7 @@ async def async_setup_entry(
 
 class XProtectOutputTriggerButton(XProtectDeviceEntity, ButtonEntity):
     _suffix = "trigger"
-    _attr_name = "Trigger"
+    _attr_translation_key = "trigger"
 
     async def async_press(self) -> None:
         try:
@@ -134,7 +134,15 @@ class XProtectPtzMoveButton(XProtectEntity, ButtonEntity):
         self._camera_name = camera.name
         self._camera_model = camera.model
         self._direction = direction
-        self._attr_name = dict(PTZ_BUTTONS)[direction]
+        self._attr_translation_key = {
+            "up": "ptz_up",
+            "down": "ptz_down",
+            "left": "ptz_left",
+            "right": "ptz_right",
+            "zoomIn": "ptz_zoom_in",
+            "zoomOut": "ptz_zoom_out",
+            "home": "ptz_home",
+        }[direction]
         self._attr_unique_id = (
             f"{self._system_id}_{camera.id}_ptz_{direction}"
         )

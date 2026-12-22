@@ -1,0 +1,471 @@
+{
+  "config": {
+    "abort": {
+      "already_configured": "Questo sistema XProtect è già configurato.",
+      "reauth_successful": "Riconnesso a XProtect.",
+      "reconfigure_successful": "Connessione XProtect aggiornata."
+    },
+    "error": {
+      "cannot_connect": "Impossibile raggiungere il server XProtect. Controlla host, porta e impostazione HTTPS.",
+      "invalid_auth": "Accesso rifiutato. Controlla nome utente di base e password.",
+      "no_gateway": "Connesso, ma l'API Gateway non ha risposto come previsto, i tipi di evento/websocket non sono stati verificati o l'utente non ha il permesso. Controlla l'API Gateway e i permessi del ruolo.",
+      "unknown": "Errore imprevisto. Attiva la registrazione di debug e controlla il registro.",
+      "already_configured": "Questo sistema XProtect è già configurato.",
+      "invalid_host": "Inserisci solo un host/indirizzo IP (niente http://, percorso o porta nel campo Host).",
+      "no_cameras": "Nessuna telecamera abilitata è visibile a questo utente. Controlla i permessi del ruolo in XProtect.",
+      "wrong_system": "Quell'indirizzo è un altro sistema XProtect. Usa Riconfigura sulla voce di quel sistema."
+    },
+    "step": {
+      "reauth_confirm": {
+        "data": {
+          "username": "Nome utente di base",
+          "password": "Password"
+        },
+        "description": "L'accesso a XProtect non funziona più. Inserisci nome utente di base e password per lo stesso sistema. Per cambiare host/porta, annulla e usa Riconfigura.",
+        "title": "Riconnetti a XProtect"
+      },
+      "reconfigure": {
+        "data": {
+          "host": "Host / indirizzo IP",
+          "password": "Password",
+          "port": "Porta",
+          "use_ssl": "Usa HTTPS",
+          "username": "Nome utente di base",
+          "verify_ssl": "Verifica certificato SSL"
+        },
+        "title": "Cambia connessione XProtect",
+        "description": "Cambia la connessione per questo stesso sistema XProtect. Avviso: disattivare HTTPS invia password e token in chiaro sulla rete. Disattivare Verifica SSL rimuove la protezione da un server falso."
+      },
+      "user": {
+        "data": {
+          "host": "Host / indirizzo IP",
+          "password": "Password",
+          "port": "Porta",
+          "use_ssl": "Usa HTTPS",
+          "username": "Nome utente di base",
+          "verify_ssl": "Verifica certificato SSL"
+        },
+        "description": "Inserisci l'indirizzo dell'API Gateway XProtect e un utente di base. Crea l'utente di base in Management Client in Sicurezza > Utenti di base e dai al suo ruolo l'accesso alle telecamere. Gli utenti Windows/AD non sono supportati. Avviso: disattivare HTTPS invia password e token in chiaro sulla rete. Disattivare Verifica SSL rimuove la protezione da un server falso.",
+        "title": "Connetti a XProtect"
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "data": {
+          "motion_off_delay": "Ritardo spegnimento movimento senza evento di stop (secondi)",
+          "scan_interval": "Aggiornamento elenco telecamere (secondi)"
+        },
+        "title": "Opzioni XProtect"
+      }
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "motion": {
+        "name": "Movimento"
+      },
+      "communication": {
+        "name": "Comunicazione"
+      },
+      "alarm": {
+        "name": "Allarme"
+      },
+      "enabled": {
+        "name": "Abilitato"
+      },
+      "recording": {
+        "name": "Registrazione"
+      },
+      "gateway_online": {
+        "name": "Gateway online"
+      },
+      "input": {
+        "name": "Ingresso"
+      }
+    },
+    "button": {
+      "trigger": {
+        "name": "Attiva"
+      },
+      "ptz_up": {
+        "name": "PTZ su"
+      },
+      "ptz_down": {
+        "name": "PTZ giù"
+      },
+      "ptz_left": {
+        "name": "PTZ sinistra"
+      },
+      "ptz_right": {
+        "name": "PTZ destra"
+      },
+      "ptz_zoom_in": {
+        "name": "PTZ zoom avanti"
+      },
+      "ptz_zoom_out": {
+        "name": "PTZ zoom indietro"
+      },
+      "ptz_home": {
+        "name": "PTZ home"
+      }
+    },
+    "camera": {
+      "playback": {
+        "name": "Riproduzione"
+      },
+      "audio": {
+        "name": "Audio"
+      }
+    },
+    "datetime": {
+      "playback_start": {
+        "name": "Inizio riproduzione (si applica all'apertura)"
+      }
+    },
+    "number": {
+      "playback_speed": {
+        "name": "Velocità di riproduzione (si applica all'apertura)"
+      }
+    },
+    "select": {
+      "ptz_preset": {
+        "name": "Preset PTZ"
+      }
+    },
+    "sensor": {
+      "open_alarms": {
+        "name": "Allarmi aperti"
+      },
+      "last_alarm": {
+        "name": "Ultimo allarme"
+      }
+    },
+    "switch": {
+      "output": {
+        "name": "Uscita"
+      },
+      "playback_skip_gaps": {
+        "name": "Salta vuoti di riproduzione (si applica all'apertura)"
+      }
+    }
+  },
+  "services": {
+    "goto_ptz_preset": {
+      "name": "Vai al preset PTZ",
+      "description": "Sposta una telecamera PTZ a un preset definito in XProtect (richiede XProtect 2024 R2 o più recente).",
+      "fields": {
+        "camera_id": {
+          "name": "ID telecamera",
+          "description": "L'ID telecamera XProtect (mostrato come camera_id nella diagnostica)."
+        },
+        "preset": {
+          "name": "Preset",
+          "description": "Nome del preset PTZ definito in XProtect, o il suo ID preset."
+        },
+        "config_entry_id": {
+          "name": "ID voce di configurazione",
+          "description": "Facoltativo. Richiesto solo se lo stesso ID telecamera esiste in più voci XProtect."
+        }
+      }
+    },
+    "set_ptz_absolute_position": {
+      "name": "Imposta posizione assoluta PTZ",
+      "description": "Sposta una telecamera PTZ a coordinate assolute di pan/tilt/zoom (richiede XProtect 2024 R2 o più recente).",
+      "fields": {
+        "camera_id": {
+          "name": "ID telecamera"
+        },
+        "pan": {
+          "name": "Pan",
+          "description": "Valore assoluto di pan, in genere da -1 a 1."
+        },
+        "tilt": {
+          "name": "Tilt",
+          "description": "Valore assoluto di tilt, in genere da -1 a 1."
+        },
+        "zoom": {
+          "name": "Zoom",
+          "description": "Valore assoluto di zoom, in genere da 0 a 1."
+        },
+        "config_entry_id": {
+          "name": "ID voce di configurazione"
+        }
+      }
+    },
+    "get_ptz_absolute_position": {
+      "name": "Ottieni posizione assoluta PTZ",
+      "description": "Leggi le coordinate assolute di pan/tilt/zoom di una telecamera PTZ (richiede XProtect 2024 R2 o più recente).",
+      "fields": {
+        "camera_id": {
+          "name": "ID telecamera"
+        },
+        "config_entry_id": {
+          "name": "ID voce di configurazione"
+        }
+      }
+    },
+    "trigger_user_defined_event": {
+      "name": "Attiva evento definito dall'utente",
+      "description": "Attiva un evento definito dall'utente in XProtect, eseguendo le sue regole.",
+      "fields": {
+        "event": {
+          "name": "Evento",
+          "description": "Nome dell'evento definito dall'utente in XProtect, o il suo ID."
+        },
+        "config_entry_id": {
+          "name": "ID voce di configurazione"
+        }
+      }
+    },
+    "get_stored_events": {
+      "name": "Ottieni eventi memorizzati",
+      "description": "Recupera gli eventi memorizzati da XProtect, i più recenti prima.",
+      "fields": {
+        "page": {
+          "name": "Pagina"
+        },
+        "size": {
+          "name": "Dimensione",
+          "description": "Numero di eventi per pagina."
+        },
+        "config_entry_id": {
+          "name": "ID voce di configurazione"
+        }
+      }
+    },
+    "acknowledge_alarm": {
+      "name": "Conferma allarme",
+      "description": "Imposta un allarme allo stato In corso (richiede Alarm Manager, Express+ o superiore).",
+      "fields": {
+        "alarm_id": {
+          "name": "ID allarme",
+          "description": "ID allarme, mostrato negli attributi del sensore Ultimo allarme."
+        },
+        "comment": {
+          "name": "Commento"
+        },
+        "config_entry_id": {
+          "name": "ID voce di configurazione"
+        }
+      }
+    },
+    "close_alarm": {
+      "name": "Chiudi allarme",
+      "description": "Imposta un allarme allo stato Chiuso (richiede Alarm Manager, Express+ o superiore).",
+      "fields": {
+        "alarm_id": {
+          "name": "ID allarme"
+        },
+        "comment": {
+          "name": "Commento"
+        },
+        "reason_for_closing": {
+          "name": "Motivo della chiusura"
+        },
+        "config_entry_id": {
+          "name": "ID voce di configurazione"
+        }
+      }
+    },
+    "update_alarm": {
+      "name": "Aggiorna allarme",
+      "description": "Cambia stato e/o priorità di un allarme per nome o ID (richiede Alarm Manager, Express+ o superiore).",
+      "fields": {
+        "alarm_id": {
+          "name": "ID allarme"
+        },
+        "state": {
+          "name": "Stato",
+          "description": "Nome dello stato allarme definito in XProtect, o il suo ID."
+        },
+        "priority": {
+          "name": "Priorità",
+          "description": "Nome della priorità allarme definita in XProtect, o il suo ID."
+        },
+        "comment": {
+          "name": "Commento"
+        },
+        "reason_for_closing": {
+          "name": "Motivo della chiusura"
+        },
+        "config_entry_id": {
+          "name": "ID voce di configurazione"
+        }
+      }
+    },
+    "trigger_alarm": {
+      "name": "Attiva allarme",
+      "description": "Crea un nuovo allarme su una telecamera (richiede Alarm Manager, Express+ o superiore).",
+      "fields": {
+        "camera_id": {
+          "name": "ID telecamera"
+        },
+        "name": {
+          "name": "Nome"
+        },
+        "message": {
+          "name": "Messaggio"
+        },
+        "config_entry_id": {
+          "name": "ID voce di configurazione"
+        }
+      }
+    },
+    "create_bookmark": {
+      "name": "Crea segnalibro",
+      "description": "Crea un segnalibro sulla registrazione di una telecamera (richiede XProtect Professional+ o superiore, 2024 R2+).",
+      "fields": {
+        "camera_id": {
+          "name": "ID telecamera"
+        },
+        "header": {
+          "name": "Intestazione"
+        },
+        "description": {
+          "name": "Descrizione"
+        },
+        "time_triggered": {
+          "name": "Ora di attivazione"
+        },
+        "time_begin": {
+          "name": "Ora di inizio",
+          "description": "Facoltativo. Predefinito: ora di attivazione."
+        },
+        "time_end": {
+          "name": "Ora di fine",
+          "description": "Facoltativo. Predefinito: ora di attivazione."
+        },
+        "reference": {
+          "name": "Riferimento"
+        },
+        "config_entry_id": {
+          "name": "ID voce di configurazione"
+        }
+      }
+    },
+    "create_evidence_lock": {
+      "name": "Crea blocco prove",
+      "description": "Proteggi un intervallo di registrazione dall'eliminazione (richiede XProtect Corporate, 2024 R2+).",
+      "fields": {
+        "camera_id": {
+          "name": "ID telecamera"
+        },
+        "header": {
+          "name": "Intestazione"
+        },
+        "description": {
+          "name": "Descrizione"
+        },
+        "tag_time": {
+          "name": "Ora tag"
+        },
+        "start_time": {
+          "name": "Ora di inizio",
+          "description": "Facoltativo. Predefinito: ora tag."
+        },
+        "end_time": {
+          "name": "Ora di fine",
+          "description": "Facoltativo. Predefinito: ora tag."
+        },
+        "retention_expire": {
+          "name": "Scadenza conservazione",
+          "description": "Facoltativo. Quando scade il blocco prove stesso."
+        },
+        "reference": {
+          "name": "Riferimento"
+        },
+        "config_entry_id": {
+          "name": "ID voce di configurazione"
+        }
+      }
+    },
+    "set_playback": {
+      "name": "Imposta riproduzione",
+      "description": "Imposta ora di inizio, velocità e salto vuoti della riproduzione registrata di una telecamera. Si applica all'apertura dell'entità telecamera di riproduzione; uno stream aperto non cerca.",
+      "fields": {
+        "camera_id": {
+          "name": "ID telecamera"
+        },
+        "start_time": {
+          "name": "Ora di inizio"
+        },
+        "speed": {
+          "name": "Velocità",
+          "description": "Velocità di riproduzione, sopra 0 e al massimo 32. L'audio suona solo esattamente a 1."
+        },
+        "skip_gaps": {
+          "name": "Salta vuoti"
+        },
+        "config_entry_id": {
+          "name": "ID voce di configurazione"
+        }
+      }
+    },
+    "ptz_move_start": {
+      "name": "Avvia movimento PTZ",
+      "description": "Avvia il movimento PTZ continuo (richiede XProtect 2025 R1 o più recente). Il movimento si ferma automaticamente dopo la durata, al massimo 60 secondi.",
+      "fields": {
+        "camera_id": {
+          "name": "ID telecamera"
+        },
+        "pan": {
+          "name": "Pan",
+          "description": "-1 sinistra, 0 nessuno, 1 destra."
+        },
+        "tilt": {
+          "name": "Tilt",
+          "description": "-1 su, 0 nessuno, 1 giù."
+        },
+        "zoom": {
+          "name": "Zoom",
+          "description": "-1 indietro, 0 nessuno, 1 avanti."
+        },
+        "pan_speed": {
+          "name": "Velocità pan"
+        },
+        "tilt_speed": {
+          "name": "Velocità tilt"
+        },
+        "zoom_speed": {
+          "name": "Velocità zoom"
+        },
+        "duration": {
+          "name": "Durata in secondi",
+          "description": "Stop automatico dopo questi secondi, al massimo 60."
+        },
+        "config_entry_id": {
+          "name": "ID voce di configurazione"
+        }
+      }
+    },
+    "ptz_move_stop": {
+      "name": "Ferma movimento PTZ",
+      "description": "Ferma il movimento PTZ continuo (richiede XProtect 2025 R1 o più recente).",
+      "fields": {
+        "camera_id": {
+          "name": "ID telecamera"
+        },
+        "config_entry_id": {
+          "name": "ID voce di configurazione"
+        }
+      }
+    },
+    "ptz_move": {
+      "name": "Passo movimento PTZ",
+      "description": "Un passo di movimento PTZ o home (richiede XProtect 2025 R1 o più recente).",
+      "fields": {
+        "camera_id": {
+          "name": "ID telecamera"
+        },
+        "direction": {
+          "name": "Direzione"
+        },
+        "config_entry_id": {
+          "name": "ID voce di configurazione"
+        }
+      }
+    }
+  }
+}

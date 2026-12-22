@@ -42,7 +42,7 @@ async def async_setup_entry(
 
 class XProtectPlaybackStart(XProtectPlaybackControl, DateTimeEntity):
     _suffix = "playback_start"
-    _attr_name = "Playback start (applies on open)"
+    _attr_translation_key = "playback_start"
     _attr_icon = "mdi:history"
 
     async def async_added_to_hass(self) -> None:

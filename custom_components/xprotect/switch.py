@@ -47,7 +47,7 @@ async def async_setup_entry(
 
 class XProtectOutputSwitch(XProtectDeviceEntity, SwitchEntity):
     _suffix = "output"
-    _attr_name = "Output"
+    _attr_translation_key = "output"
 
     @property
     def is_on(self) -> bool | None:
@@ -74,7 +74,7 @@ class XProtectPlaybackSkipGaps(XProtectPlaybackControl, SwitchEntity):
     """Skip gaps between recorded sequences (applies on open)."""
 
     _suffix = "playback_skip_gaps"
-    _attr_name = "Playback skip gaps (applies on open)"
+    _attr_translation_key = "playback_skip_gaps"
     _attr_icon = "mdi:fast-forward"
 
     async def async_added_to_hass(self) -> None:

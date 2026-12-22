@@ -54,7 +54,7 @@ class _SystemSensor(XProtectEntity, SensorEntity):
 
 
 class XProtectOpenAlarmsSensor(_SystemSensor):
-    _attr_name = "Open alarms"
+    _attr_translation_key = "open_alarms"
     _attr_native_unit_of_measurement = "alarms"
 
     def __init__(self, coordinator: XProtectCoordinator, entry: ConfigEntry) -> None:
@@ -67,7 +67,7 @@ class XProtectOpenAlarmsSensor(_SystemSensor):
 
 
 class XProtectLastAlarmSensor(_SystemSensor):
-    _attr_name = "Last alarm"
+    _attr_translation_key = "last_alarm"
 
     def __init__(self, coordinator: XProtectCoordinator, entry: ConfigEntry) -> None:
         super().__init__(coordinator, entry)

@@ -1,0 +1,471 @@
+{
+  "config": {
+    "abort": {
+      "already_configured": "このXProtectシステムはすでに設定されています。",
+      "reauth_successful": "XProtectに再接続しました。",
+      "reconfigure_successful": "XProtect接続を更新しました。"
+    },
+    "error": {
+      "cannot_connect": "XProtectサーバーに接続できません。ホスト、ポート、HTTPS設定を確認してください。",
+      "invalid_auth": "ログインが拒否されました。基本ユーザー名とパスワードを確認してください。",
+      "no_gateway": "接続しましたが、API Gatewayが期待どおり応答しない、イベントタイプ/websocketを確認できない、またはユーザーに権限がありません。API Gatewayとロールの権限を確認してください。",
+      "unknown": "予期しないエラーです。デバッグログを有効にしてログを確認してください。",
+      "already_configured": "このXProtectシステムはすでに設定されています。",
+      "invalid_host": "ホスト/IPアドレスのみを入力してください（Host欄にhttp://、パス、ポートを含めないでください）。",
+      "no_cameras": "このユーザーには有効なカメラが見えません。XProtectのロール権限を確認してください。",
+      "wrong_system": "そのアドレスは別のXProtectシステムです。そのシステムのエントリで再設定を使用してください。"
+    },
+    "step": {
+      "reauth_confirm": {
+        "data": {
+          "username": "基本ユーザー名",
+          "password": "パスワード"
+        },
+        "description": "XProtectログインが機能しなくなりました。同じシステムの基本ユーザー名とパスワードを入力してください。ホスト/ポートを変更するには、キャンセルして再設定を使用してください。",
+        "title": "XProtectに再接続"
+      },
+      "reconfigure": {
+        "data": {
+          "host": "ホスト / IPアドレス",
+          "password": "パスワード",
+          "port": "ポート",
+          "use_ssl": "HTTPSを使用",
+          "username": "基本ユーザー名",
+          "verify_ssl": "SSL証明書を検証"
+        },
+        "title": "XProtect接続を変更",
+        "description": "同じXProtectシステムの接続を変更します。警告：HTTPSをオフにすると、パスワードとトークンがネットワーク上で平文送信されます。SSL検証をオフにすると、偽サーバーへの保護がなくなります。"
+      },
+      "user": {
+        "data": {
+          "host": "ホスト / IPアドレス",
+          "password": "パスワード",
+          "port": "ポート",
+          "use_ssl": "HTTPSを使用",
+          "username": "基本ユーザー名",
+          "verify_ssl": "SSL証明書を検証"
+        },
+        "description": "XProtect API Gatewayのアドレスと基本ユーザーを入力してください。Management Clientのセキュリティ > 基本ユーザーで基本ユーザーを作成し、そのロールにカメラへのアクセスを与えてください。Windows/ADユーザーはサポートされません。警告：HTTPSをオフにすると、パスワードとトークンがネットワーク上で平文送信されます。SSL検証をオフにすると、偽サーバーへの保護がなくなります。",
+        "title": "XProtectに接続"
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "data": {
+          "motion_off_delay": "停止イベントがない場合のモーションオフ遅延（秒）",
+          "scan_interval": "カメラリスト更新（秒）"
+        },
+        "title": "XProtectオプション"
+      }
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "motion": {
+        "name": "モーション"
+      },
+      "communication": {
+        "name": "通信"
+      },
+      "alarm": {
+        "name": "アラーム"
+      },
+      "enabled": {
+        "name": "有効"
+      },
+      "recording": {
+        "name": "録画"
+      },
+      "gateway_online": {
+        "name": "ゲートウェイオンライン"
+      },
+      "input": {
+        "name": "入力"
+      }
+    },
+    "button": {
+      "trigger": {
+        "name": "トリガー"
+      },
+      "ptz_up": {
+        "name": "PTZ上"
+      },
+      "ptz_down": {
+        "name": "PTZ下"
+      },
+      "ptz_left": {
+        "name": "PTZ左"
+      },
+      "ptz_right": {
+        "name": "PTZ右"
+      },
+      "ptz_zoom_in": {
+        "name": "PTZズームイン"
+      },
+      "ptz_zoom_out": {
+        "name": "PTZズームアウト"
+      },
+      "ptz_home": {
+        "name": "PTZホーム"
+      }
+    },
+    "camera": {
+      "playback": {
+        "name": "再生"
+      },
+      "audio": {
+        "name": "オーディオ"
+      }
+    },
+    "datetime": {
+      "playback_start": {
+        "name": "再生開始（開くときに適用）"
+      }
+    },
+    "number": {
+      "playback_speed": {
+        "name": "再生速度（開くときに適用）"
+      }
+    },
+    "select": {
+      "ptz_preset": {
+        "name": "PTZプリセット"
+      }
+    },
+    "sensor": {
+      "open_alarms": {
+        "name": "開いているアラーム"
+      },
+      "last_alarm": {
+        "name": "最新アラーム"
+      }
+    },
+    "switch": {
+      "output": {
+        "name": "出力"
+      },
+      "playback_skip_gaps": {
+        "name": "再生ギャップをスキップ（開くときに適用）"
+      }
+    }
+  },
+  "services": {
+    "goto_ptz_preset": {
+      "name": "PTZプリセットへ移動",
+      "description": "PTZカメラをXProtectで定義されたプリセットへ移動します（XProtect 2024 R2以降が必要）。",
+      "fields": {
+        "camera_id": {
+          "name": "カメラID",
+          "description": "XProtectカメラID（診断ではcamera_idと表示）。"
+        },
+        "preset": {
+          "name": "プリセット",
+          "description": "XProtectで定義されたPTZプリセット名、またはプリセットID。"
+        },
+        "config_entry_id": {
+          "name": "設定エントリID",
+          "description": "任意。同じカメラIDが複数のXProtectエントリに存在する場合のみ必要です。"
+        }
+      }
+    },
+    "set_ptz_absolute_position": {
+      "name": "PTZ絶対位置を設定",
+      "description": "PTZカメラをパン/チルト/ズームの絶対座標へ移動します（XProtect 2024 R2以降が必要）。",
+      "fields": {
+        "camera_id": {
+          "name": "カメラID"
+        },
+        "pan": {
+          "name": "パン",
+          "description": "絶対パン値、通常-1から1。"
+        },
+        "tilt": {
+          "name": "チルト",
+          "description": "絶対チルト値、通常-1から1。"
+        },
+        "zoom": {
+          "name": "ズーム",
+          "description": "絶対ズーム値、通常0から1。"
+        },
+        "config_entry_id": {
+          "name": "設定エントリID"
+        }
+      }
+    },
+    "get_ptz_absolute_position": {
+      "name": "PTZ絶対位置を取得",
+      "description": "PTZカメラのパン/チルト/ズーム絶対座標を読み取ります（XProtect 2024 R2以降が必要）。",
+      "fields": {
+        "camera_id": {
+          "name": "カメラID"
+        },
+        "config_entry_id": {
+          "name": "設定エントリID"
+        }
+      }
+    },
+    "trigger_user_defined_event": {
+      "name": "ユーザー定義イベントをトリガー",
+      "description": "XProtectのユーザー定義イベントをトリガーし、そのルールを実行します。",
+      "fields": {
+        "event": {
+          "name": "イベント",
+          "description": "XProtectで定義されたユーザー定義イベント名、またはID。"
+        },
+        "config_entry_id": {
+          "name": "設定エントリID"
+        }
+      }
+    },
+    "get_stored_events": {
+      "name": "保存済みイベントを取得",
+      "description": "XProtectから保存済みイベントを取得します（新しい順）。",
+      "fields": {
+        "page": {
+          "name": "ページ"
+        },
+        "size": {
+          "name": "サイズ",
+          "description": "ページあたりのイベント数。"
+        },
+        "config_entry_id": {
+          "name": "設定エントリID"
+        }
+      }
+    },
+    "acknowledge_alarm": {
+      "name": "アラームを確認",
+      "description": "アラームを進行中状態にします（Alarm Manager、Express+以上が必要）。",
+      "fields": {
+        "alarm_id": {
+          "name": "アラームID",
+          "description": "アラームID、最新アラームセンサーの属性に表示。"
+        },
+        "comment": {
+          "name": "コメント"
+        },
+        "config_entry_id": {
+          "name": "設定エントリID"
+        }
+      }
+    },
+    "close_alarm": {
+      "name": "アラームを閉じる",
+      "description": "アラームを閉じた状態にします（Alarm Manager、Express+以上が必要）。",
+      "fields": {
+        "alarm_id": {
+          "name": "アラームID"
+        },
+        "comment": {
+          "name": "コメント"
+        },
+        "reason_for_closing": {
+          "name": "閉じる理由"
+        },
+        "config_entry_id": {
+          "name": "設定エントリID"
+        }
+      }
+    },
+    "update_alarm": {
+      "name": "アラームを更新",
+      "description": "名前またはIDでアラームの状態や優先度を変更します（Alarm Manager、Express+以上が必要）。",
+      "fields": {
+        "alarm_id": {
+          "name": "アラームID"
+        },
+        "state": {
+          "name": "状態",
+          "description": "XProtectで定義されたアラーム状態名、またはID。"
+        },
+        "priority": {
+          "name": "優先度",
+          "description": "XProtectで定義されたアラーム優先度名、またはID。"
+        },
+        "comment": {
+          "name": "コメント"
+        },
+        "reason_for_closing": {
+          "name": "閉じる理由"
+        },
+        "config_entry_id": {
+          "name": "設定エントリID"
+        }
+      }
+    },
+    "trigger_alarm": {
+      "name": "アラームをトリガー",
+      "description": "カメラに新しいアラームを作成します（Alarm Manager、Express+以上が必要）。",
+      "fields": {
+        "camera_id": {
+          "name": "カメラID"
+        },
+        "name": {
+          "name": "名前"
+        },
+        "message": {
+          "name": "メッセージ"
+        },
+        "config_entry_id": {
+          "name": "設定エントリID"
+        }
+      }
+    },
+    "create_bookmark": {
+      "name": "ブックマークを作成",
+      "description": "カメラ録画にブックマークを作成します（XProtect Professional+以上、2024 R2+が必要）。",
+      "fields": {
+        "camera_id": {
+          "name": "カメラID"
+        },
+        "header": {
+          "name": "ヘッダー"
+        },
+        "description": {
+          "name": "説明"
+        },
+        "time_triggered": {
+          "name": "トリガー時刻"
+        },
+        "time_begin": {
+          "name": "開始時刻",
+          "description": "任意。既定はトリガー時刻。"
+        },
+        "time_end": {
+          "name": "終了時刻",
+          "description": "任意。既定はトリガー時刻。"
+        },
+        "reference": {
+          "name": "参照"
+        },
+        "config_entry_id": {
+          "name": "設定エントリID"
+        }
+      }
+    },
+    "create_evidence_lock": {
+      "name": "証拠ロックを作成",
+      "description": "録画区間を削除から保護します（XProtect Corporate、2024 R2+が必要）。",
+      "fields": {
+        "camera_id": {
+          "name": "カメラID"
+        },
+        "header": {
+          "name": "ヘッダー"
+        },
+        "description": {
+          "name": "説明"
+        },
+        "tag_time": {
+          "name": "タグ時刻"
+        },
+        "start_time": {
+          "name": "開始時刻",
+          "description": "任意。既定はタグ時刻。"
+        },
+        "end_time": {
+          "name": "終了時刻",
+          "description": "任意。既定はタグ時刻。"
+        },
+        "retention_expire": {
+          "name": "保持期限",
+          "description": "任意。証拠ロック自体が期限切れになる時刻。"
+        },
+        "reference": {
+          "name": "参照"
+        },
+        "config_entry_id": {
+          "name": "設定エントリID"
+        }
+      }
+    },
+    "set_playback": {
+      "name": "再生を設定",
+      "description": "カメラの録画再生の開始時刻、速度、ギャップスキップを設定します。再生カメラエンティティを開くときに適用され、開いているストリームはシークしません。",
+      "fields": {
+        "camera_id": {
+          "name": "カメラID"
+        },
+        "start_time": {
+          "name": "開始時刻"
+        },
+        "speed": {
+          "name": "速度",
+          "description": "再生速度、0より大きく最大32。オーディオは正確に1のときのみ再生。"
+        },
+        "skip_gaps": {
+          "name": "ギャップをスキップ"
+        },
+        "config_entry_id": {
+          "name": "設定エントリID"
+        }
+      }
+    },
+    "ptz_move_start": {
+      "name": "PTZ移動開始",
+      "description": "連続PTZ移動を開始します（XProtect 2025 R1以降が必要）。移動は継続時間後、最大60秒で自動停止します。",
+      "fields": {
+        "camera_id": {
+          "name": "カメラID"
+        },
+        "pan": {
+          "name": "パン",
+          "description": "-1左、0なし、1右。"
+        },
+        "tilt": {
+          "name": "チルト",
+          "description": "-1上、0なし、1下。"
+        },
+        "zoom": {
+          "name": "ズーム",
+          "description": "-1アウト、0なし、1イン。"
+        },
+        "pan_speed": {
+          "name": "パン速度"
+        },
+        "tilt_speed": {
+          "name": "チルト速度"
+        },
+        "zoom_speed": {
+          "name": "ズーム速度"
+        },
+        "duration": {
+          "name": "継続時間（秒）",
+          "description": "この秒数後に自動停止、最大60。"
+        },
+        "config_entry_id": {
+          "name": "設定エントリID"
+        }
+      }
+    },
+    "ptz_move_stop": {
+      "name": "PTZ移動停止",
+      "description": "連続PTZ移動を停止します（XProtect 2025 R1以降が必要）。",
+      "fields": {
+        "camera_id": {
+          "name": "カメラID"
+        },
+        "config_entry_id": {
+          "name": "設定エントリID"
+        }
+      }
+    },
+    "ptz_move": {
+      "name": "PTZ移動ステップ",
+      "description": "PTZ移動1ステップまたはホーム（XProtect 2025 R1以降が必要）。",
+      "fields": {
+        "camera_id": {
+          "name": "カメラID"
+        },
+        "direction": {
+          "name": "方向"
+        },
+        "config_entry_id": {
+          "name": "設定エントリID"
+        }
+      }
+    }
+  }
+}

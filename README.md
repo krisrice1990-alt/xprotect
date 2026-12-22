@@ -20,6 +20,9 @@ behaviour. It has not been tested against a real XProtect server
 yet, and nothing here is claimed live-proven. Owner testing on a
 real XProtect system is what it needs next.
 
+**Supported languages:** English, Spanish, French, German, Italian,
+Portuguese, Dutch, Polish, Japanese, and Chinese (Simplified).
+
 ## What it does
 
 All six XProtect device channel types are discovered: cameras,

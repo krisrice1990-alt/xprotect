@@ -128,7 +128,7 @@ class _Base(CoordinatorEntity[XProtectCoordinator], BinarySensorEntity):
 
 class XProtectMotionSensor(_Base):
     _suffix = "motion"
-    _attr_name = "Motion"
+    _attr_translation_key = "motion"
     _attr_device_class = BinarySensorDeviceClass.MOTION
 
     @property
@@ -154,7 +154,7 @@ class XProtectMotionSensor(_Base):
 
 class XProtectOnlineSensor(_Base):
     _suffix = "online"
-    _attr_name = "Communication"
+    _attr_translation_key = "communication"
     _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
 
     @property
@@ -180,7 +180,7 @@ class XProtectOnlineSensor(_Base):
 
 class XProtectAlarmSensor(_Base):
     _suffix = "alarm"
-    _attr_name = "Alarm"
+    _attr_translation_key = "alarm"
     _attr_device_class = BinarySensorDeviceClass.PROBLEM
 
     @property
@@ -201,7 +201,7 @@ class XProtectAlarmSensor(_Base):
 
 class XProtectCameraEnabledSensor(_Base):
     _suffix = "enabled"
-    _attr_name = "Enabled"
+    _attr_translation_key = "enabled"
 
     @property
     def is_on(self) -> bool | None:
@@ -211,7 +211,7 @@ class XProtectCameraEnabledSensor(_Base):
 
 class XProtectRecordingSensor(_Base):
     _suffix = "recording"
-    _attr_name = "Recording"
+    _attr_translation_key = "recording"
 
     @property
     def available(self) -> bool:
@@ -226,7 +226,7 @@ class XProtectRecordingSensor(_Base):
 class XProtectGatewayOnlineSensor(XProtectEntity, BinarySensorEntity):
     """System device: API Gateway answered the last poll."""
 
-    _attr_name = "Gateway online"
+    _attr_translation_key = "gateway_online"
     _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
 
     def __init__(self, coordinator: XProtectCoordinator, entry: ConfigEntry) -> None:
@@ -248,7 +248,7 @@ class XProtectGatewayOnlineSensor(XProtectEntity, BinarySensorEntity):
 
 class XProtectDeviceOnlineSensor(XProtectDeviceEntity, BinarySensorEntity):
     _suffix = "online"
-    _attr_name = "Communication"
+    _attr_translation_key = "communication"
     _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
 
     @property
@@ -263,7 +263,7 @@ class XProtectDeviceOnlineSensor(XProtectDeviceEntity, BinarySensorEntity):
 
 class XProtectDeviceEnabledSensor(XProtectDeviceEntity, BinarySensorEntity):
     _suffix = "enabled"
-    _attr_name = "Enabled"
+    _attr_translation_key = "enabled"
 
     @property
     def is_on(self) -> bool | None:
@@ -273,7 +273,7 @@ class XProtectDeviceEnabledSensor(XProtectDeviceEntity, BinarySensorEntity):
 
 class XProtectInputSensor(XProtectDeviceEntity, BinarySensorEntity):
     _suffix = "input"
-    _attr_name = "Input"
+    _attr_translation_key = "input"
 
     @property
     def available(self) -> bool:

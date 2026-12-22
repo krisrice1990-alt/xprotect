@@ -60,5 +60,412 @@
         "title": "XProtect options"
       }
     }
+  },
+  "entity": {
+    "binary_sensor": {
+      "motion": {
+        "name": "Motion"
+      },
+      "communication": {
+        "name": "Communication"
+      },
+      "alarm": {
+        "name": "Alarm"
+      },
+      "enabled": {
+        "name": "Enabled"
+      },
+      "recording": {
+        "name": "Recording"
+      },
+      "gateway_online": {
+        "name": "Gateway online"
+      },
+      "input": {
+        "name": "Input"
+      }
+    },
+    "button": {
+      "trigger": {
+        "name": "Trigger"
+      },
+      "ptz_up": {
+        "name": "PTZ up"
+      },
+      "ptz_down": {
+        "name": "PTZ down"
+      },
+      "ptz_left": {
+        "name": "PTZ left"
+      },
+      "ptz_right": {
+        "name": "PTZ right"
+      },
+      "ptz_zoom_in": {
+        "name": "PTZ zoom in"
+      },
+      "ptz_zoom_out": {
+        "name": "PTZ zoom out"
+      },
+      "ptz_home": {
+        "name": "PTZ home"
+      }
+    },
+    "camera": {
+      "playback": {
+        "name": "Playback"
+      },
+      "audio": {
+        "name": "Audio"
+      }
+    },
+    "datetime": {
+      "playback_start": {
+        "name": "Playback start (applies on open)"
+      }
+    },
+    "number": {
+      "playback_speed": {
+        "name": "Playback speed (applies on open)"
+      }
+    },
+    "select": {
+      "ptz_preset": {
+        "name": "PTZ preset"
+      }
+    },
+    "sensor": {
+      "open_alarms": {
+        "name": "Open alarms"
+      },
+      "last_alarm": {
+        "name": "Last alarm"
+      }
+    },
+    "switch": {
+      "output": {
+        "name": "Output"
+      },
+      "playback_skip_gaps": {
+        "name": "Playback skip gaps (applies on open)"
+      }
+    }
+  },
+  "services": {
+    "goto_ptz_preset": {
+      "name": "Go to PTZ preset",
+      "description": "Move a PTZ camera to a preset defined in XProtect (needs XProtect 2024 R2 or newer).",
+      "fields": {
+        "camera_id": {
+          "name": "Camera ID",
+          "description": "The XProtect camera ID (shown as camera_id in diagnostics)."
+        },
+        "preset": {
+          "name": "Preset",
+          "description": "PTZ preset name as defined in XProtect, or its preset ID."
+        },
+        "config_entry_id": {
+          "name": "Config entry ID",
+          "description": "Optional. Required only if the same camera ID exists in multiple XProtect entries."
+        }
+      }
+    },
+    "set_ptz_absolute_position": {
+      "name": "Set PTZ absolute position",
+      "description": "Move a PTZ camera to absolute pan/tilt/zoom coordinates (needs XProtect 2024 R2 or newer).",
+      "fields": {
+        "camera_id": {
+          "name": "Camera ID"
+        },
+        "pan": {
+          "name": "Pan",
+          "description": "Absolute pan value, typically -1 to 1."
+        },
+        "tilt": {
+          "name": "Tilt",
+          "description": "Absolute tilt value, typically -1 to 1."
+        },
+        "zoom": {
+          "name": "Zoom",
+          "description": "Absolute zoom value, typically 0 to 1."
+        },
+        "config_entry_id": {
+          "name": "Config entry ID"
+        }
+      }
+    },
+    "get_ptz_absolute_position": {
+      "name": "Get PTZ absolute position",
+      "description": "Read a PTZ camera's absolute pan/tilt/zoom coordinates (needs XProtect 2024 R2 or newer).",
+      "fields": {
+        "camera_id": {
+          "name": "Camera ID"
+        },
+        "config_entry_id": {
+          "name": "Config entry ID"
+        }
+      }
+    },
+    "trigger_user_defined_event": {
+      "name": "Trigger user-defined event",
+      "description": "Trigger a user-defined event in XProtect, running its rules.",
+      "fields": {
+        "event": {
+          "name": "Event",
+          "description": "User-defined event name as defined in XProtect, or its ID."
+        },
+        "config_entry_id": {
+          "name": "Config entry ID"
+        }
+      }
+    },
+    "get_stored_events": {
+      "name": "Get stored events",
+      "description": "Retrieve stored events from XProtect, newest first.",
+      "fields": {
+        "page": {
+          "name": "Page"
+        },
+        "size": {
+          "name": "Size",
+          "description": "Number of events per page."
+        },
+        "config_entry_id": {
+          "name": "Config entry ID"
+        }
+      }
+    },
+    "acknowledge_alarm": {
+      "name": "Acknowledge alarm",
+      "description": "Set an alarm to the In progress state (needs Alarm Manager, Express+ or above).",
+      "fields": {
+        "alarm_id": {
+          "name": "Alarm ID",
+          "description": "Alarm ID, shown in the Last alarm sensor attributes."
+        },
+        "comment": {
+          "name": "Comment"
+        },
+        "config_entry_id": {
+          "name": "Config entry ID"
+        }
+      }
+    },
+    "close_alarm": {
+      "name": "Close alarm",
+      "description": "Set an alarm to the Closed state (needs Alarm Manager, Express+ or above).",
+      "fields": {
+        "alarm_id": {
+          "name": "Alarm ID"
+        },
+        "comment": {
+          "name": "Comment"
+        },
+        "reason_for_closing": {
+          "name": "Reason for closing"
+        },
+        "config_entry_id": {
+          "name": "Config entry ID"
+        }
+      }
+    },
+    "update_alarm": {
+      "name": "Update alarm",
+      "description": "Change an alarm's state and/or priority by name or ID (needs Alarm Manager, Express+ or above).",
+      "fields": {
+        "alarm_id": {
+          "name": "Alarm ID"
+        },
+        "state": {
+          "name": "State",
+          "description": "Alarm state name as defined in XProtect, or its ID."
+        },
+        "priority": {
+          "name": "Priority",
+          "description": "Alarm priority name as defined in XProtect, or its ID."
+        },
+        "comment": {
+          "name": "Comment"
+        },
+        "reason_for_closing": {
+          "name": "Reason for closing"
+        },
+        "config_entry_id": {
+          "name": "Config entry ID"
+        }
+      }
+    },
+    "trigger_alarm": {
+      "name": "Trigger alarm",
+      "description": "Create a new alarm on a camera (needs Alarm Manager, Express+ or above).",
+      "fields": {
+        "camera_id": {
+          "name": "Camera ID"
+        },
+        "name": {
+          "name": "Name"
+        },
+        "message": {
+          "name": "Message"
+        },
+        "config_entry_id": {
+          "name": "Config entry ID"
+        }
+      }
+    },
+    "create_bookmark": {
+      "name": "Create bookmark",
+      "description": "Create a bookmark on a camera's recording (needs XProtect Professional+ or above, 2024 R2+).",
+      "fields": {
+        "camera_id": {
+          "name": "Camera ID"
+        },
+        "header": {
+          "name": "Header"
+        },
+        "description": {
+          "name": "Description"
+        },
+        "time_triggered": {
+          "name": "Trigger time"
+        },
+        "time_begin": {
+          "name": "Begin time",
+          "description": "Optional. Defaults to the trigger time."
+        },
+        "time_end": {
+          "name": "End time",
+          "description": "Optional. Defaults to the trigger time."
+        },
+        "reference": {
+          "name": "Reference"
+        },
+        "config_entry_id": {
+          "name": "Config entry ID"
+        }
+      }
+    },
+    "create_evidence_lock": {
+      "name": "Create evidence lock",
+      "description": "Protect a recording interval from deletion (needs XProtect Corporate, 2024 R2+).",
+      "fields": {
+        "camera_id": {
+          "name": "Camera ID"
+        },
+        "header": {
+          "name": "Header"
+        },
+        "description": {
+          "name": "Description"
+        },
+        "tag_time": {
+          "name": "Tag time"
+        },
+        "start_time": {
+          "name": "Start time",
+          "description": "Optional. Defaults to the tag time."
+        },
+        "end_time": {
+          "name": "End time",
+          "description": "Optional. Defaults to the tag time."
+        },
+        "retention_expire": {
+          "name": "Retention expiry",
+          "description": "Optional. When the evidence lock itself expires."
+        },
+        "reference": {
+          "name": "Reference"
+        },
+        "config_entry_id": {
+          "name": "Config entry ID"
+        }
+      }
+    },
+    "set_playback": {
+      "name": "Set playback",
+      "description": "Set recorded-playback start time, speed, and skip-gaps for a camera. Applies when the playback camera entity is opened; an open stream does not seek.",
+      "fields": {
+        "camera_id": {
+          "name": "Camera ID"
+        },
+        "start_time": {
+          "name": "Start time"
+        },
+        "speed": {
+          "name": "Speed",
+          "description": "Playback speed, above 0 and at most 32. Audio only plays at exactly 1."
+        },
+        "skip_gaps": {
+          "name": "Skip gaps"
+        },
+        "config_entry_id": {
+          "name": "Config entry ID"
+        }
+      }
+    },
+    "ptz_move_start": {
+      "name": "PTZ move start",
+      "description": "Start continuous PTZ movement (needs XProtect 2025 R1 or newer). Movement stops automatically after the duration, at most 60 seconds.",
+      "fields": {
+        "camera_id": {
+          "name": "Camera ID"
+        },
+        "pan": {
+          "name": "Pan",
+          "description": "-1 left, 0 none, 1 right."
+        },
+        "tilt": {
+          "name": "Tilt",
+          "description": "-1 up, 0 none, 1 down."
+        },
+        "zoom": {
+          "name": "Zoom",
+          "description": "-1 out, 0 none, 1 in."
+        },
+        "pan_speed": {
+          "name": "Pan speed"
+        },
+        "tilt_speed": {
+          "name": "Tilt speed"
+        },
+        "zoom_speed": {
+          "name": "Zoom speed"
+        },
+        "duration": {
+          "name": "Duration seconds",
+          "description": "Automatic stop after this many seconds, at most 60."
+        },
+        "config_entry_id": {
+          "name": "Config entry ID"
+        }
+      }
+    },
+    "ptz_move_stop": {
+      "name": "PTZ move stop",
+      "description": "Stop continuous PTZ movement (needs XProtect 2025 R1 or newer).",
+      "fields": {
+        "camera_id": {
+          "name": "Camera ID"
+        },
+        "config_entry_id": {
+          "name": "Config entry ID"
+        }
+      }
+    },
+    "ptz_move": {
+      "name": "PTZ move step",
+      "description": "One PTZ move step or home (needs XProtect 2025 R1 or newer).",
+      "fields": {
+        "camera_id": {
+          "name": "Camera ID"
+        },
+        "direction": {
+          "name": "Direction"
+        },
+        "config_entry_id": {
+          "name": "Config entry ID"
+        }
+      }
+    }
   }
 }

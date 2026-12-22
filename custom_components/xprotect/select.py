@@ -42,7 +42,7 @@ async def async_setup_entry(
 
 
 class XProtectPtzPresetSelect(XProtectEntity, SelectEntity):
-    _attr_name = "PTZ preset"
+    _attr_translation_key = "ptz_preset"
 
     def __init__(
         self,

@@ -96,7 +96,6 @@ class _Session:
 
 class XProtectWebRTCCamera(Camera):
     _attr_has_entity_name = True
-    _attr_name = None
     _attr_supported_features = CameraEntityFeature.STREAM
 
     def __init__(
@@ -116,10 +115,11 @@ class XProtectWebRTCCamera(Camera):
         self._mode = mode
         if mode == "playback":
             self._attr_unique_id = f"{self._system_id}_{camera.id}_camera_playback"
-            self._attr_name = "Playback"
+            self._attr_translation_key = "playback"
             self._attr_entity_registry_enabled_default = False
         else:
             self._attr_unique_id = f"{self._system_id}_{camera.id}_camera"
+            self._attr_name = None
         self._sessions: dict[str, _Session] = {}
         self._video_codecs: list[str] = []
 
@@ -323,7 +323,7 @@ class XProtectMicrophoneAudio(XProtectWebRTCCamera):
         self._attr_unique_id = (
             f"{self._system_id}_microphones_{mic.id}_audio"
         )
-        self._attr_name = "Audio"
+        self._attr_translation_key = "audio"
         self._attr_entity_registry_enabled_default = False
         self._sessions = {}
 
