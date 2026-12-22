@@ -1,7 +1,7 @@
 """Constants for XProtect."""
 
 DOMAIN = "xprotect"
-VERSION = "0.3.1"
+VERSION = "0.3.2"
 
 CONF_HOST = "host"
 CONF_PORT = "port"
