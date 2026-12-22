@@ -5,6 +5,7 @@
 <!-- ha-marketplace:exclude-start -->
 [![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=krisrice1990-alt&repository=xprotect&category=integration)
 [![Downloads](https://img.shields.io/github/downloads/krisrice1990-alt/xprotect/total.svg)](https://github.com/krisrice1990-alt/xprotect/releases)
+[![Support](https://img.shields.io/badge/support-PayPal-00457C?logo=paypal&logoColor=white)](https://paypal.me/ricearoni420)
 <!-- ha-marketplace:exclude-end -->
 
 Home Assistant integration for Milestone XProtect, over the local
@@ -369,7 +370,3 @@ Locks REST APIs, and WebRTC signaling for live/playback
 video/audio and PTZ move commands. Event
 types are discovered from your system by name — no hardcoded IDs.
 Credentials are stored only in the Home Assistant config entry.
-
-## Support
-
-- Donate: [PayPal](https://paypal.me/ricearoni420)
