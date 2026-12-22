@@ -13,7 +13,8 @@
       "already_configured": "Dit XProtect-systeem is al geconfigureerd.",
       "invalid_host": "Voer alleen een host/IP-adres in (geen http://, pad of poort in het Host-veld).",
       "no_cameras": "Er zijn geen ingeschakelde camera's zichtbaar voor deze gebruiker. Controleer de rolrechten in XProtect.",
-      "wrong_system": "Dat adres is een ander XProtect-systeem. Gebruik Opnieuw configureren bij die systeemvermelding."
+      "wrong_system": "Dat adres is een ander XProtect-systeem. Gebruik Opnieuw configureren bij die systeemvermelding.",
+      "restore_wrong_system": "Het opgeslagen adres antwoordt nu als een ander XProtect-systeem, dus de opgeslagen instellingen zijn niet hersteld. Controleer het adres of stel dit systeem als nieuw in."
     },
     "step": {
       "reauth_confirm": {
@@ -47,6 +48,25 @@
         },
         "description": "Voer het adres van uw XProtect API Gateway en een basisgebruiker in. Maak de basisgebruiker in Management Client onder Beveiliging > Basisgebruikers en geef zijn rol toegang tot uw camera's. Windows/AD-gebruikers worden niet ondersteund. Waarschuwing: HTTPS uit stuurt wachtwoord en token in klare tekst over uw netwerk. SSL controleren uit verwijdert bescherming tegen een nepserver.",
         "title": "Verbinden met XProtect"
+      },
+      "restore_menu": {
+        "title": "Opgeslagen XProtect-instellingen gevonden",
+        "menu_options": {
+          "restore": "Opgeslagen instellingen herstellen",
+          "user_new": "Een nieuw systeem instellen",
+          "delete_saved": "Opgeslagen instellingen verwijderen"
+        }
+      },
+      "restore": {
+        "title": "XProtect-instellingen herstellen",
+        "description": "Opgeslagen instellingen van een verwijderde XProtect-vermelding. Herstellen verbindt opnieuw met de opgeslagen host, login en opties — geen wachtwoord opnieuw invoeren.",
+        "data": {
+          "restore_choice": "Opgeslagen systeem"
+        }
+      },
+      "delete_saved": {
+        "title": "Opgeslagen XProtect-instellingen verwijderen",
+        "description": "Dit verwijdert de opgeslagen XProtect-instellingenback-up definitief, inclusief de opgeslagen login. Dit kan niet ongedaan worden gemaakt."
       }
     }
   },
@@ -466,6 +486,11 @@
           "name": "Configuratievermelding-ID"
         }
       }
+    },
+    "clear_settings_backup": {
+      "name": "Instellingenback-up wissen",
+      "description": "Verwijdert de opgeslagen XProtect-instellingenback-up, zodat het verwijderen van de integratie de instellingen definitief verwijdert. Voer dit uit na het verwijderen van de vermelding; zolang een vermelding is ingesteld, worden de instellingen opnieuw opgeslagen.",
+      "fields": {}
     }
   }
 }

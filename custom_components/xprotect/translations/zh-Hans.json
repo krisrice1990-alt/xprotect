@@ -13,7 +13,8 @@
       "already_configured": "此XProtect系统已配置。",
       "invalid_host": "请输入纯主机/IP地址（Host字段中不要包含http://、路径或端口）。",
       "no_cameras": "此用户看不到任何已启用的摄像机。请检查XProtect中的角色权限。",
-      "wrong_system": "该地址是另一个XProtect系统。请对该系统条目使用重新配置。"
+      "wrong_system": "该地址是另一个XProtect系统。请对该系统条目使用重新配置。",
+      "restore_wrong_system": "保存的地址现在以另一个 XProtect 系统响应，因此未恢复保存的设置。请检查地址，或将此系统作为新系统设置。"
     },
     "step": {
       "reauth_confirm": {
@@ -47,6 +48,25 @@
         },
         "description": "输入XProtect API Gateway地址和基本用户。在Management Client的安全 > 基本用户中创建基本用户，并让其角色访问您的摄像机。不支持Windows/AD用户。警告：关闭HTTPS会以明文在网络上发送密码和令牌。关闭验证SSL会移除对假服务器的保护。",
         "title": "连接到XProtect"
+      },
+      "restore_menu": {
+        "title": "找到已保存的 XProtect 设置",
+        "menu_options": {
+          "restore": "恢复已保存的设置",
+          "user_new": "设置新系统",
+          "delete_saved": "删除已保存的设置"
+        }
+      },
+      "restore": {
+        "title": "恢复 XProtect 设置",
+        "description": "已删除的 XProtect 条目的保存设置。恢复将使用保存的主机、登录和选项重新连接，无需重新输入密码。",
+        "data": {
+          "restore_choice": "已保存的系统"
+        }
+      },
+      "delete_saved": {
+        "title": "删除已保存的 XProtect 设置",
+        "description": "这将永久删除 XProtect 设置备份，包括已保存的登录。此操作无法撤销。"
       }
     }
   },
@@ -466,6 +486,11 @@
           "name": "配置条目ID"
         }
       }
+    },
+    "clear_settings_backup": {
+      "name": "清除设置备份",
+      "description": "删除已保存的 XProtect 设置备份，使移除集成时其设置被彻底删除。请在移除条目后运行；只要条目仍在设置中，其设置就会再次保存。",
+      "fields": {}
     }
   }
 }

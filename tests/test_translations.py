@@ -71,11 +71,12 @@ class TestTranslations(unittest.TestCase):
 
     def test_services_translated(self):
         strings = json.loads((COMP / "strings.json").read_text())
-        self.assertEqual(len(strings["services"]), 15)
+        self.assertEqual(len(strings["services"]), 16)
         for svc, entry in strings["services"].items():
             self.assertTrue(entry["name"], svc)
             self.assertTrue(entry["description"], svc)
-            self.assertTrue(entry["fields"], svc)
+            # clear_settings_backup takes no fields.
+            self.assertTrue(entry["fields"] or svc == "clear_settings_backup", svc)
 
 
 if __name__ == "__main__":

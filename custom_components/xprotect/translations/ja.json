@@ -13,7 +13,8 @@
       "already_configured": "このXProtectシステムはすでに設定されています。",
       "invalid_host": "ホスト/IPアドレスのみを入力してください（Host欄にhttp://、パス、ポートを含めないでください）。",
       "no_cameras": "このユーザーには有効なカメラが見えません。XProtectのロール権限を確認してください。",
-      "wrong_system": "そのアドレスは別のXProtectシステムです。そのシステムのエントリで再設定を使用してください。"
+      "wrong_system": "そのアドレスは別のXProtectシステムです。そのシステムのエントリで再設定を使用してください。",
+      "restore_wrong_system": "保存されたアドレスは現在別のXProtectシステムとして応答するため、保存された設定は復元されませんでした。アドレスを確認するか、このシステムを新規としてセットアップしてください。"
     },
     "step": {
       "reauth_confirm": {
@@ -47,6 +48,25 @@
         },
         "description": "XProtect API Gatewayのアドレスと基本ユーザーを入力してください。Management Clientのセキュリティ > 基本ユーザーで基本ユーザーを作成し、そのロールにカメラへのアクセスを与えてください。Windows/ADユーザーはサポートされません。警告：HTTPSをオフにすると、パスワードとトークンがネットワーク上で平文送信されます。SSL検証をオフにすると、偽サーバーへの保護がなくなります。",
         "title": "XProtectに接続"
+      },
+      "restore_menu": {
+        "title": "保存されたXProtect設定が見つかりました",
+        "menu_options": {
+          "restore": "保存された設定を復元",
+          "user_new": "新しいシステムをセットアップ",
+          "delete_saved": "保存された設定を削除"
+        }
+      },
+      "restore": {
+        "title": "XProtect設定を復元",
+        "description": "削除されたXProtectエントリの保存設定です。復元すると、保存されたホスト、ログイン、オプションで再接続します。パスワードの再入力は不要です。",
+        "data": {
+          "restore_choice": "保存されたシステム"
+        }
+      },
+      "delete_saved": {
+        "title": "保存されたXProtect設定を削除",
+        "description": "保存されたログインを含む、XProtect設定のバックアップを完全に削除します。元に戻すことはできません。"
       }
     }
   },
@@ -466,6 +486,11 @@
           "name": "設定エントリID"
         }
       }
+    },
+    "clear_settings_backup": {
+      "name": "設定バックアップを消去",
+      "description": "保存されたXProtect設定バックアップを削除し、統合を削除すると設定も完全に消えるようにします。エントリを削除した後に実行してください。エントリが設定されている間は設定が再び保存されます。",
+      "fields": {}
     }
   }
 }

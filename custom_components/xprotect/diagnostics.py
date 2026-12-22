@@ -68,7 +68,8 @@ def build_diagnostics_payload(
             "domain": DOMAIN,
             "version": VERSION,
             "home_assistant_version": home_assistant_version,
-            "credentials": "stored in config entry only; redacted here",
+            "credentials": "stored in the config entry and the settings "
+            "backup (.storage); redacted here",
         },
         "config_entry": {
             "data": _redact(dict(config_data), secrets),

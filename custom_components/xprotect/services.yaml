@@ -472,3 +472,6 @@ ptz_move:
       required: false
       selector:
         text:
+clear_settings_backup:
+  name: Clear settings backup
+  description: Delete the saved XProtect settings backup, so removing the integration removes its settings for good. Run this after removing the entry; while an entry is set up, its settings are saved again.

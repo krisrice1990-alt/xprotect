@@ -13,7 +13,8 @@
       "already_configured": "This XProtect system is already configured.",
       "invalid_host": "Enter a bare host/IP address (no http://, path, or port in the Host field).",
       "no_cameras": "No enabled cameras are visible to this user. Check the role permissions in XProtect.",
-      "wrong_system": "That address is a different XProtect system. Use Reconfigure on that system entry instead."
+      "wrong_system": "That address is a different XProtect system. Use Reconfigure on that system entry instead.",
+      "restore_wrong_system": "The saved address now answers as a different XProtect system, so the saved settings were not restored. Check the address, or set up this system as new."
     },
     "step": {
       "reauth_confirm": {
@@ -47,6 +48,25 @@
         },
         "description": "Enter your XProtect API Gateway address and a basic user. Create the basic user in the Management Client under Security > Basic users, and give its role access to your cameras. Windows/AD users are not supported. Warning: turning HTTPS off sends the password and token in cleartext on your network. Turning Verify SSL off removes protection against a fake server.",
         "title": "Connect to XProtect"
+      },
+      "restore_menu": {
+        "title": "Saved XProtect settings found",
+        "menu_options": {
+          "restore": "Restore saved settings",
+          "user_new": "Set up a new system",
+          "delete_saved": "Delete saved settings"
+        }
+      },
+      "restore": {
+        "title": "Restore XProtect settings",
+        "description": "Saved settings from a removed XProtect entry. Restoring reconnects with the saved host, login and options — no password to retype.",
+        "data": {
+          "restore_choice": "Saved system"
+        }
+      },
+      "delete_saved": {
+        "title": "Delete saved XProtect settings",
+        "description": "This permanently deletes the saved XProtect settings backup, including the saved login. This cannot be undone."
       }
     }
   },
@@ -466,6 +486,11 @@
           "name": "Config entry ID"
         }
       }
+    },
+    "clear_settings_backup": {
+      "name": "Clear settings backup",
+      "description": "Delete the saved XProtect settings backup, so removing the integration removes its settings for good. Run this after removing the entry; while an entry is set up, its settings are saved again.",
+      "fields": {}
     }
   }
 }

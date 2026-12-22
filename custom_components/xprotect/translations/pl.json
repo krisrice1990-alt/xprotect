@@ -13,7 +13,8 @@
       "already_configured": "Ten system XProtect jest już skonfigurowany.",
       "invalid_host": "Wprowadź sam host/adres IP (bez http://, ścieżki ani portu w polu Host).",
       "no_cameras": "Ten użytkownik nie widzi żadnych włączonych kamer. Sprawdź uprawnienia roli w XProtect.",
-      "wrong_system": "Ten adres to inny system XProtect. Użyj Konfiguruj ponownie przy wpisie tego systemu."
+      "wrong_system": "Ten adres to inny system XProtect. Użyj Konfiguruj ponownie przy wpisie tego systemu.",
+      "restore_wrong_system": "Zapisany adres odpowiada teraz jako inny system XProtect, więc zapisane ustawienia nie zostały przywrócone. Sprawdź adres lub skonfiguruj ten system jako nowy."
     },
     "step": {
       "reauth_confirm": {
@@ -47,6 +48,25 @@
         },
         "description": "Wprowadź adres API Gateway XProtect i użytkownika podstawowego. Utwórz użytkownika podstawowego w Management Client w Zabezpieczenia > Użytkownicy podstawowi i daj jego roli dostęp do kamer. Użytkownicy Windows/AD nie są obsługiwani. Ostrzeżenie: wyłączenie HTTPS wysyła hasło i token jawnym tekstem w sieci. Wyłączenie Weryfikuj SSL usuwa ochronę przed fałszywym serwerem.",
         "title": "Połącz z XProtect"
+      },
+      "restore_menu": {
+        "title": "Znaleziono zapisane ustawienia XProtect",
+        "menu_options": {
+          "restore": "Przywróć zapisane ustawienia",
+          "user_new": "Skonfiguruj nowy system",
+          "delete_saved": "Usuń zapisane ustawienia"
+        }
+      },
+      "restore": {
+        "title": "Przywróć ustawienia XProtect",
+        "description": "Zapisane ustawienia usuniętego wpisu XProtect. Przywrócenie łączy ponownie przy użyciu zapisanego hosta, loginu i opcji — bez ponownego wpisywania hasła.",
+        "data": {
+          "restore_choice": "Zapisany system"
+        }
+      },
+      "delete_saved": {
+        "title": "Usuń zapisane ustawienia XProtect",
+        "description": "Spowoduje to trwałe usunięcie kopii zapasowej ustawień XProtect, w tym zapisanego loginu. Nie można tego cofnąć."
       }
     }
   },
@@ -466,6 +486,11 @@
           "name": "ID wpisu konfiguracji"
         }
       }
+    },
+    "clear_settings_backup": {
+      "name": "Wyczyść kopię ustawień",
+      "description": "Usuwa zapisaną kopię ustawień XProtect, aby usunięcie integracji usuwało jej ustawienia na stałe. Uruchom po usunięciu wpisu; dopóki wpis jest skonfigurowany, jego ustawienia zapisują się ponownie.",
+      "fields": {}
     }
   }
 }

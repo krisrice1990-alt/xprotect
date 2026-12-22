@@ -13,7 +13,8 @@
       "already_configured": "Este sistema XProtect já está configurado.",
       "invalid_host": "Introduza apenas um host/endereço IP (sem http://, caminho ou porta no campo Host).",
       "no_cameras": "Nenhuma câmara ativada está visível para este utilizador. Verifique as permissões da função no XProtect.",
-      "wrong_system": "Esse endereço é outro sistema XProtect. Use Reconfigurar na entrada desse sistema."
+      "wrong_system": "Esse endereço é outro sistema XProtect. Use Reconfigurar na entrada desse sistema.",
+      "restore_wrong_system": "O endereço guardado agora responde como outro sistema XProtect, por isso as definições guardadas não foram restauradas. Verifique o endereço ou configure este sistema como novo."
     },
     "step": {
       "reauth_confirm": {
@@ -47,6 +48,25 @@
         },
         "description": "Introduza o endereço da API Gateway XProtect e um utilizador básico. Crie o utilizador básico no Management Client em Segurança > Utilizadores básicos e dê à sua função acesso às câmaras. Utilizadores Windows/AD não são suportados. Aviso: desligar HTTPS envia a palavra-passe e o token em texto simples na rede. Desligar Verificar SSL remove a proteção contra um servidor falso.",
         "title": "Ligar ao XProtect"
+      },
+      "restore_menu": {
+        "title": "Definições guardadas do XProtect encontradas",
+        "menu_options": {
+          "restore": "Restaurar as definições guardadas",
+          "user_new": "Configurar um novo sistema",
+          "delete_saved": "Eliminar as definições guardadas"
+        }
+      },
+      "restore": {
+        "title": "Restaurar as definições do XProtect",
+        "description": "Definições guardadas de uma entrada XProtect removida. Restaurar volta a ligar com o anfitrião, início de sessão e opções guardados, sem voltar a escrever a palavra-passe.",
+        "data": {
+          "restore_choice": "Sistema guardado"
+        }
+      },
+      "delete_saved": {
+        "title": "Eliminar as definições guardadas do XProtect",
+        "description": "Isto elimina permanentemente a cópia de segurança das definições do XProtect, incluindo o início de sessão guardado. Não pode ser anulado."
       }
     }
   },
@@ -466,6 +486,11 @@
           "name": "ID da entrada de configuração"
         }
       }
+    },
+    "clear_settings_backup": {
+      "name": "Limpar a cópia das definições",
+      "description": "Apaga a cópia guardada das definições do XProtect, para que remover a integração remova as definições de vez. Execute depois de remover a entrada; enquanto uma entrada estiver configurada, as definições são guardadas outra vez.",
+      "fields": {}
     }
   }
 }

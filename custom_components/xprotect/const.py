@@ -1,7 +1,7 @@
 """Constants for XProtect."""
 
 DOMAIN = "xprotect"
-VERSION = "0.3.2"
+VERSION = "0.3.3"
 
 CONF_HOST = "host"
 CONF_PORT = "port"
@@ -36,6 +36,7 @@ SERVICE_SET_PLAYBACK = "set_playback"
 SERVICE_PTZ_MOVE_START = "ptz_move_start"
 SERVICE_PTZ_MOVE_STOP = "ptz_move_stop"
 SERVICE_PTZ_MOVE = "ptz_move"
+SERVICE_CLEAR_SETTINGS_BACKUP = "clear_settings_backup"
 ALL_SERVICES = (
     SERVICE_GOTO_PTZ_PRESET,
     SERVICE_SET_PTZ_ABSOLUTE_POSITION,
@@ -52,6 +53,7 @@ ALL_SERVICES = (
     SERVICE_PTZ_MOVE_START,
     SERVICE_PTZ_MOVE_STOP,
     SERVICE_PTZ_MOVE,
+    SERVICE_CLEAR_SETTINGS_BACKUP,
 )
 # The six XProtect device channel types under a hardware unit.
 DEVICE_RESOURCE_TYPES = (

@@ -13,7 +13,8 @@
       "already_configured": "Este sistema XProtect ya está configurado.",
       "invalid_host": "Introduzca solo un host/dirección IP (sin http://, ruta ni puerto en el campo Host).",
       "no_cameras": "Este usuario no ve ninguna cámara activada. Compruebe los permisos del rol en XProtect.",
-      "wrong_system": "Esa dirección es otro sistema XProtect. Use Reconfigurar en la entrada de ese sistema."
+      "wrong_system": "Esa dirección es otro sistema XProtect. Use Reconfigurar en la entrada de ese sistema.",
+      "restore_wrong_system": "La dirección guardada ahora responde como otro sistema XProtect, así que la configuración guardada no se restauró. Compruebe la dirección o configure este sistema como nuevo."
     },
     "step": {
       "reauth_confirm": {
@@ -47,6 +48,25 @@
         },
         "description": "Introduzca la dirección de su API Gateway de XProtect y un usuario básico. Cree el usuario básico en Management Client en Seguridad > Usuarios básicos y dé a su rol acceso a sus cámaras. Los usuarios de Windows/AD no son compatibles. Advertencia: desactivar HTTPS envía la contraseña y el token en texto claro por su red. Desactivar Verificar SSL elimina la protección contra un servidor falso.",
         "title": "Conectar a XProtect"
+      },
+      "restore_menu": {
+        "title": "Configuración guardada de XProtect encontrada",
+        "menu_options": {
+          "restore": "Restaurar la configuración guardada",
+          "user_new": "Configurar un sistema nuevo",
+          "delete_saved": "Eliminar la configuración guardada"
+        }
+      },
+      "restore": {
+        "title": "Restaurar la configuración de XProtect",
+        "description": "Configuración guardada de una entrada de XProtect eliminada. Al restaurarla se reconecta con el host, el inicio de sesión y las opciones guardados, sin volver a escribir la contraseña.",
+        "data": {
+          "restore_choice": "Sistema guardado"
+        }
+      },
+      "delete_saved": {
+        "title": "Eliminar la configuración guardada de XProtect",
+        "description": "Esto elimina permanentemente la copia de seguridad de la configuración de XProtect, incluido el inicio de sesión guardado. No se puede deshacer."
       }
     }
   },
@@ -466,6 +486,11 @@
           "name": "ID de entrada de configuración"
         }
       }
+    },
+    "clear_settings_backup": {
+      "name": "Borrar la copia de la configuración",
+      "description": "Elimina la copia guardada de la configuración de XProtect, para que al quitar la integración sus ajustes desaparezcan del todo. Ejecútalo después de quitar la entrada; mientras una entrada esté configurada, sus ajustes se guardan de nuevo.",
+      "fields": {}
     }
   }
 }

@@ -13,7 +13,8 @@
       "already_configured": "Ce système XProtect est déjà configuré.",
       "invalid_host": "Saisissez uniquement un hôte/une adresse IP (sans http://, chemin ni port dans le champ Hôte).",
       "no_cameras": "Aucune caméra activée n'est visible pour cet utilisateur. Vérifiez les permissions du rôle dans XProtect.",
-      "wrong_system": "Cette adresse est un autre système XProtect. Utilisez Reconfigurer sur l'entrée de ce système."
+      "wrong_system": "Cette adresse est un autre système XProtect. Utilisez Reconfigurer sur l'entrée de ce système.",
+      "restore_wrong_system": "L'adresse enregistrée répond maintenant comme un autre système XProtect, les paramètres enregistrés n'ont donc pas été restaurés. Vérifiez l'adresse ou configurez ce système comme nouveau."
     },
     "step": {
       "reauth_confirm": {
@@ -47,6 +48,25 @@
         },
         "description": "Saisissez l'adresse de votre API Gateway XProtect et un utilisateur de base. Créez l'utilisateur de base dans Management Client sous Sécurité > Utilisateurs de base, et donnez à son rôle l'accès à vos caméras. Les utilisateurs Windows/AD ne sont pas pris en charge. Avertissement : désactiver HTTPS envoie le mot de passe et le jeton en clair sur votre réseau. Désactiver Vérifier SSL supprime la protection contre un faux serveur.",
         "title": "Se connecter à XProtect"
+      },
+      "restore_menu": {
+        "title": "Paramètres XProtect enregistrés trouvés",
+        "menu_options": {
+          "restore": "Restaurer les paramètres enregistrés",
+          "user_new": "Configurer un nouveau système",
+          "delete_saved": "Supprimer les paramètres enregistrés"
+        }
+      },
+      "restore": {
+        "title": "Restaurer les paramètres XProtect",
+        "description": "Paramètres enregistrés d'une entrée XProtect supprimée. La restauration reconnecte avec l'hôte, l'identifiant et les options enregistrés, sans ressaisir le mot de passe.",
+        "data": {
+          "restore_choice": "Système enregistré"
+        }
+      },
+      "delete_saved": {
+        "title": "Supprimer les paramètres XProtect enregistrés",
+        "description": "Ceci supprime définitivement la sauvegarde des paramètres XProtect, y compris l'identifiant enregistré. Cette action est irréversible."
       }
     }
   },
@@ -466,6 +486,11 @@
           "name": "ID d'entrée de configuration"
         }
       }
+    },
+    "clear_settings_backup": {
+      "name": "Effacer la sauvegarde des paramètres",
+      "description": "Supprime la sauvegarde des paramètres XProtect, afin que la suppression de l'intégration efface définitivement ses paramètres. À exécuter après la suppression de l'entrée ; tant qu'une entrée est configurée, ses paramètres sont à nouveau enregistrés.",
+      "fields": {}
     }
   }
 }

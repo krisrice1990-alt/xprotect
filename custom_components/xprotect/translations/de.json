@@ -13,7 +13,8 @@
       "already_configured": "Dieses XProtect-System ist bereits konfiguriert.",
       "invalid_host": "Geben Sie nur einen Host/eine IP-Adresse ein (kein http://, Pfad oder Port im Host-Feld).",
       "no_cameras": "Für diesen Benutzer sind keine aktivierten Kameras sichtbar. Prüfen Sie die Rollenberechtigungen in XProtect.",
-      "wrong_system": "Diese Adresse ist ein anderes XProtect-System. Verwenden Sie stattdessen Neukonfigurieren bei diesem Systemeintrag."
+      "wrong_system": "Diese Adresse ist ein anderes XProtect-System. Verwenden Sie stattdessen Neukonfigurieren bei diesem Systemeintrag.",
+      "restore_wrong_system": "Die gespeicherte Adresse antwortet jetzt als anderes XProtect-System, daher wurden die gespeicherten Einstellungen nicht wiederhergestellt. Prüfen Sie die Adresse oder richten Sie dieses System neu ein."
     },
     "step": {
       "reauth_confirm": {
@@ -47,6 +48,25 @@
         },
         "description": "Geben Sie die Adresse Ihres XProtect API Gateway und einen Basis-Benutzer ein. Erstellen Sie den Basis-Benutzer im Management Client unter Sicherheit > Basis-Benutzer und geben Sie seiner Rolle Zugriff auf Ihre Kameras. Windows/AD-Benutzer werden nicht unterstützt. Warnung: HTTPS aus sendet Passwort und Token im Klartext in Ihrem Netzwerk. SSL prüfen aus entfernt den Schutz vor einem gefälschten Server.",
         "title": "Mit XProtect verbinden"
+      },
+      "restore_menu": {
+        "title": "Gespeicherte XProtect-Einstellungen gefunden",
+        "menu_options": {
+          "restore": "Gespeicherte Einstellungen wiederherstellen",
+          "user_new": "Neues System einrichten",
+          "delete_saved": "Gespeicherte Einstellungen löschen"
+        }
+      },
+      "restore": {
+        "title": "XProtect-Einstellungen wiederherstellen",
+        "description": "Gespeicherte Einstellungen eines entfernten XProtect-Eintrags. Die Wiederherstellung verbindet mit gespeichertem Host, Login und Optionen — kein Passwort erneut eingeben.",
+        "data": {
+          "restore_choice": "Gespeichertes System"
+        }
+      },
+      "delete_saved": {
+        "title": "Gespeicherte XProtect-Einstellungen löschen",
+        "description": "Dies löscht die gespeicherte XProtect-Einstellungssicherung einschließlich des gespeicherten Logins endgültig. Dies kann nicht rückgängig gemacht werden."
       }
     }
   },
@@ -466,6 +486,11 @@
           "name": "Konfigurationseintrag-ID"
         }
       }
+    },
+    "clear_settings_backup": {
+      "name": "Einstellungssicherung löschen",
+      "description": "Löscht die gespeicherte XProtect-Einstellungssicherung, damit das Entfernen der Integration ihre Einstellungen endgültig entfernt. Nach dem Entfernen des Eintrags ausführen; solange ein Eintrag eingerichtet ist, werden seine Einstellungen erneut gespeichert.",
+      "fields": {}
     }
   }
 }

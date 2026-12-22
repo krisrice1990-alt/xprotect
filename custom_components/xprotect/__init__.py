@@ -18,6 +18,11 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .api import XProtectClient, XProtectError
+from .backup import (
+    async_clear_snapshots,
+    async_restore_entity_customizations,
+    async_snapshot_entry,
+)
 from .const import (
     CONF_HOST,
     CONF_PASSWORD,
@@ -32,6 +37,7 @@ from .const import (
     ALL_SERVICES,
     DOMAIN,
     SERVICE_ACKNOWLEDGE_ALARM,
+    SERVICE_CLEAR_SETTINGS_BACKUP,
     SERVICE_CLOSE_ALARM,
     SERVICE_CREATE_BOOKMARK,
     SERVICE_CREATE_EVIDENCE_LOCK,
@@ -178,6 +184,11 @@ def _migrate_registries(
                 )
 
 
+async def async_setup(hass: HomeAssistant, config: dict) -> bool:
+    _async_register_services(hass)
+    return True
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     session = async_get_clientsession(hass)
     try:
@@ -262,6 +273,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     coordinator.start_websocket()
     _async_register_services(hass)
+    # Delete + re-add restore: fill in saved entity customizations,
+    # then snapshot current settings so removal keeps them.
+    await async_restore_entity_customizations(hass, entry)
+    await async_snapshot_entry(hass, entry)
     _LOGGER.debug(
         "Set up XProtect %s: %d cameras, devices=%s, alarms_supported=%s",
         entry.title,
@@ -273,10 +288,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 
 async def _async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    # Options/data just changed; snapshot before the reload unloads.
+    await async_snapshot_entry(hass, entry)
     await hass.config_entries.async_reload(entry.entry_id)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    # Capture latest settings/customizations; deletion unloads first,
+    # so this is what a later re-add restores from.
+    await async_snapshot_entry(hass, entry)
     coordinator = getattr(entry, "runtime_data", None)
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unload_ok and coordinator is not None:
@@ -290,6 +310,10 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         ]
         if not remaining:
             for service in ALL_SERVICES:
+                # Keep clear_settings_backup registered after removal
+                # so the backup can still be deleted afterwards.
+                if service == SERVICE_CLEAR_SETTINGS_BACKUP:
+                    continue
                 if hass.services.has_service(DOMAIN, service):
                     hass.services.async_remove(DOMAIN, service)
     return unload_ok
@@ -566,6 +590,9 @@ def _async_register_services(hass: HomeAssistant) -> None:
             raise HomeAssistantError(str(err)) from err
         return {"response": response}
 
+    async def _clear_settings_backup(call: ServiceCall) -> None:
+        await async_clear_snapshots(hass)
+
     entry_field = {vol.Optional("config_entry_id"): cv.string}
     camera_fields = {vol.Required("camera_id"): cv.string, **entry_field}
     registrations = [
@@ -740,6 +767,12 @@ def _async_register_services(hass: HomeAssistant) -> None:
                 {**camera_fields, vol.Required("direction"): cv.string}
             ),
             SupportsResponse.OPTIONAL,
+        ),
+        (
+            SERVICE_CLEAR_SETTINGS_BACKUP,
+            _clear_settings_backup,
+            vol.Schema({}),
+            SupportsResponse.NONE,
         ),
     ]
     for service, handler, schema, supports_response in registrations:

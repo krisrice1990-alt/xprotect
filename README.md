@@ -109,6 +109,8 @@ feature-detected and simply does not create entities.
   continuous PTZ movement with speed and automatic stop
   (2025 R1+)
 - `xprotect.ptz_move` — one PTZ step or home (2025 R1+)
+- `xprotect.clear_settings_backup` — delete the saved settings
+  backup (see Settings backup above)
 
 Alarm services need Alarm Manager (Express+ and above). Bookmarks
 and evidence locks need XProtect 2024 R2+. If your tier does not
@@ -227,6 +229,30 @@ Options (three-dot menu → **Configure**): device-list refresh
 interval, and the motion off-delay used when XProtect sends Motion
 Started but no Motion Stopped (default 30 s; a real Motion Stopped
 always turns it off immediately).
+
+### Settings backup (delete + re-add)
+
+Your settings are saved automatically: host, port, HTTPS settings,
+username/password, options, and entity customizations you set in
+Home Assistant (name, area, icon, disabled). If you delete the
+XProtect entry and add the integration again, setup offers
+**Restore saved settings** first — it reconnects with the saved
+login, no password to retype. You can also set up a new system
+instead. If the saved settings no longer work, you land on the
+normal setup form with the saved values filled in to fix.
+
+The backup survives removing the entry on purpose, so removal alone
+does not erase your settings. It is stored in Home Assistant's
+`.storage` folder, the same place and protection level as Home
+Assistant's own config-entry storage, which already holds the
+password — nothing extra is written in plaintext. To remove the
+backup for good, delete the entry first, then either add the
+integration again and choose **Delete saved settings** in the setup
+menu (this works even after a restart, when no XProtect entry is
+loaded), or run the `xprotect.clear_settings_backup` service
+(Developer tools → Actions) while the integration is still loaded.
+While an entry is set up, its settings are saved again, so clearing
+before deleting will not stick.
 
 ## Automation example: motion trigger
 

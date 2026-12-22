@@ -22,6 +22,17 @@ from homeassistant.helpers.selector import (
     TextSelectorType,
 )
 
+try:
+    from homeassistant.helpers.selector import (
+        SelectSelector,
+        SelectSelectorConfig,
+        SelectSelectorMode,
+    )
+except ImportError:  # pragma: no cover - very old HA
+    SelectSelector = SelectSelectorConfig = SelectSelectorMode = None  # type: ignore
+
+from .backup import async_clear_snapshots, async_load_snapshots
+
 from .api import (
     XProtectAuthError,
     XProtectClient,
@@ -208,6 +219,17 @@ class XProtectConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         for identity in identities:
             reservations[identity] = expiry
 
+    def _release_reservation(
+        self, data: dict[str, Any], info: dict[str, Any] | None
+    ) -> None:
+        reservations = self._flow_state()["reservations"]
+        identities = {endpoint_identity(data[CONF_HOST]), data.get(CONF_SYSTEM_ID)}
+        if info:
+            identities.add(info.get("system_id"))
+        for identity in identities:
+            if identity:
+                reservations.pop(identity, None)
+
     async def _async_submit(
         self,
         user_input: dict[str, Any],
@@ -293,10 +315,162 @@ class XProtectConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             # non-recoverable states after data is already saved.
             self.hass.config_entries.async_schedule_reload(entry.entry_id)
 
+    async def _async_restorable_snapshots(self) -> dict[str, Any]:
+        """Saved snapshots whose system is not already configured."""
+        snapshots = await async_load_snapshots(self.hass)
+        configured_systems = set()
+        configured_hosts = set()
+        for entry in self.hass.config_entries.async_entries(DOMAIN):
+            system_id = _entry_system_id(entry)
+            if system_id:
+                configured_systems.add(system_id)
+            try:
+                configured_hosts.add(
+                    canonical_host(entry.data.get(CONF_HOST, ""))
+                )
+            except Exception:
+                pass
+        restorable = {}
+        for key, snapshot in snapshots.items():
+            data = snapshot.get("data") or {}
+            if data.get(CONF_SYSTEM_ID) in configured_systems:
+                continue
+            try:
+                if canonical_host(data.get(CONF_HOST, "")) in configured_hosts:
+                    continue
+            except Exception:
+                continue
+            restorable[key] = snapshot
+        return restorable
+
+    async def async_step_restore_menu(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        return self.async_show_menu(
+            step_id="restore_menu",
+            menu_options=["restore", "user_new", "delete_saved"],
+        )
+
+    async def async_step_delete_saved(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Delete saved settings from inside setup.
+
+        This is the clear path that still works after a restart with
+        no XProtect entry loaded (the clear service only exists while
+        the integration is loaded).
+        """
+        if user_input is None:
+            return self.async_show_form(
+                step_id="delete_saved", data_schema=vol.Schema({}), errors={}
+            )
+        await async_clear_snapshots(self.hass)
+        self._restore_snapshots = {}
+        return await self.async_step_user_new()
+
+    async def async_step_user_new(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        return self.async_show_form(
+            step_id="user", data_schema=_schema(), errors={}
+        )
+
+    async def async_step_restore(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        snapshots = getattr(self, "_restore_snapshots", None)
+        if snapshots is None:
+            snapshots = await self._async_restorable_snapshots()
+            self._restore_snapshots = snapshots
+        if not snapshots:
+            return await self.async_step_user_new()
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            snapshot = snapshots.get(str(user_input.get("restore_choice", "")))
+            if snapshot is not None:
+                data, info, error = await self._async_submit(
+                    dict(snapshot["data"])
+                )
+                if not error and data is not None and info is not None:
+                    saved_data = snapshot["data"]
+                    saved_system = saved_data.get(CONF_SYSTEM_ID)
+                    saved_site = saved_data.get(CONF_SITE_ID)
+                    wrong_system = bool(
+                        saved_system
+                        and info.get("system_id")
+                        and str(saved_system) != str(info["system_id"])
+                    ) or bool(
+                        saved_site
+                        and info.get("site_id")
+                        and normalize_id(saved_site)
+                        != normalize_id(info["site_id"])
+                    )
+                    if wrong_system:
+                        # The saved address now answers as a different
+                        # system. Do not create an entry carrying the
+                        # saved title/options. Keep the snapshot: its
+                        # login may still belong to the original system
+                        # at a new address, and the user can delete it
+                        # explicitly from the restore menu.
+                        self._release_reservation(data, info)
+                        return self.async_show_form(
+                            step_id="user",
+                            data_schema=_schema(snapshot["data"]),
+                            errors={"base": "restore_wrong_system"},
+                        )
+                if error == "already_configured":
+                    return self.async_abort(reason="already_configured")
+                if error:
+                    # Saved settings no longer work: fall through to
+                    # the manual form prefilled (password retyped)
+                    # instead of dead-ending.
+                    return self.async_show_form(
+                        step_id="user",
+                        data_schema=_schema(snapshot["data"]),
+                        errors={"base": error},
+                    )
+                assert data is not None
+                await self.async_set_unique_id(data[CONF_SYSTEM_ID])
+                self._abort_if_unique_id_configured()
+                return self.async_create_entry(
+                    title=snapshot.get("title")
+                    or f"XProtect ({data[CONF_HOST]})",
+                    data=data,
+                    options=dict(snapshot.get("options") or {}),
+                )
+            errors["base"] = "unknown"
+        options = [
+            {
+                "value": key,
+                "label": "{} ({})".format(
+                    snapshot.get("title") or "XProtect",
+                    (snapshot.get("data") or {}).get(CONF_HOST, ""),
+                ),
+            }
+            for key, snapshot in snapshots.items()
+        ]
+        return self.async_show_form(
+            step_id="restore",
+            data_schema=vol.Schema(
+                {
+                    vol.Required("restore_choice"): SelectSelector(
+                        SelectSelectorConfig(
+                            options=options, mode=SelectSelectorMode.DROPDOWN
+                        )
+                    )
+                }
+            ),
+            errors=errors,
+        )
+
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> FlowResult:
         errors: dict[str, str] = {}
+        if user_input is None:
+            self._restore_snapshots = await self._async_restorable_snapshots()
+            if self._restore_snapshots:
+                return await self.async_step_restore_menu()
         if user_input is not None:
             data, _info, error = await self._async_submit(user_input)
             if error:

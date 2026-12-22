@@ -13,7 +13,8 @@
       "already_configured": "Questo sistema XProtect è già configurato.",
       "invalid_host": "Inserisci solo un host/indirizzo IP (niente http://, percorso o porta nel campo Host).",
       "no_cameras": "Nessuna telecamera abilitata è visibile a questo utente. Controlla i permessi del ruolo in XProtect.",
-      "wrong_system": "Quell'indirizzo è un altro sistema XProtect. Usa Riconfigura sulla voce di quel sistema."
+      "wrong_system": "Quell'indirizzo è un altro sistema XProtect. Usa Riconfigura sulla voce di quel sistema.",
+      "restore_wrong_system": "L'indirizzo salvato ora risponde come un altro sistema XProtect, quindi le impostazioni salvate non sono state ripristinate. Controlla l'indirizzo oppure configura questo sistema come nuovo."
     },
     "step": {
       "reauth_confirm": {
@@ -47,6 +48,25 @@
         },
         "description": "Inserisci l'indirizzo dell'API Gateway XProtect e un utente di base. Crea l'utente di base in Management Client in Sicurezza > Utenti di base e dai al suo ruolo l'accesso alle telecamere. Gli utenti Windows/AD non sono supportati. Avviso: disattivare HTTPS invia password e token in chiaro sulla rete. Disattivare Verifica SSL rimuove la protezione da un server falso.",
         "title": "Connetti a XProtect"
+      },
+      "restore_menu": {
+        "title": "Impostazioni XProtect salvate trovate",
+        "menu_options": {
+          "restore": "Ripristina le impostazioni salvate",
+          "user_new": "Configura un nuovo sistema",
+          "delete_saved": "Elimina le impostazioni salvate"
+        }
+      },
+      "restore": {
+        "title": "Ripristina le impostazioni XProtect",
+        "description": "Impostazioni salvate di una voce XProtect rimossa. Il ripristino si riconnette con host, accesso e opzioni salvati, senza reinserire la password.",
+        "data": {
+          "restore_choice": "Sistema salvato"
+        }
+      },
+      "delete_saved": {
+        "title": "Elimina le impostazioni XProtect salvate",
+        "description": "Questo elimina definitivamente il backup delle impostazioni XProtect, incluso l'accesso salvato. L'operazione non può essere annullata."
       }
     }
   },
@@ -466,6 +486,11 @@
           "name": "ID voce di configurazione"
         }
       }
+    },
+    "clear_settings_backup": {
+      "name": "Cancella il backup delle impostazioni",
+      "description": "Elimina il backup salvato delle impostazioni XProtect, così la rimozione dell'integrazione rimuove le impostazioni per sempre. Eseguilo dopo aver rimosso la voce; finché una voce è configurata, le sue impostazioni vengono salvate di nuovo.",
+      "fields": {}
     }
   }
 }
